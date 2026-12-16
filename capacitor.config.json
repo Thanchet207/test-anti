@@ -1,0 +1,11 @@
+{
+  "appId": "com.mycitybuilder.game",
+  "appName": "My City Builder",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0c1923"
+  }
+}

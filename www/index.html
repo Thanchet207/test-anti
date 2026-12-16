@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f2a3d">
+  <meta name="description" content="Pixel Isle City – game xây dựng thành phố 2D (City Builder) chạy siêu nhẹ trên trình duyệt, máy tính và điện thoại. HTML5 Canvas thuần.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pixel Isle City – Game xây dựng thành phố 2D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%233ba3d9'/%3E%3Cpath fill='%23efd89c' d='M4 18c1.8-3.6 4.6-5.4 8-5.4s6.2 1.8 8 5.4z'/%3E%3Cpath fill='%233a8a43' d='M12 4c-2.6 0-4.6 1.6-5 3.8 1.6-.9 3.2-1 5-.4 1.8-.6 3.4-.5 5 .4C16.6 5.6 14.6 4 12 4z'/%3E%3Cpath fill='%237a5532' d='M11.3 7.5h1.4v5.5h-1.4z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1 class="sr-only">Pixel Isle City – City Builder 2D</h1>
+
+  <canvas id="game" aria-label="Bản đồ thành phố"></canvas>
+
+  <!-- TOP HUD -->
+  <header id="hud">
+    <div class="brand panel" id="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#3ba3d9" d="M2 17c2 0 2-1.2 4-1.2S8 17 10 17s2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2V22H2z"/><path fill="#efd89c" d="M5 16c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5z"/><path fill="#4ea653" d="M11 12.2V7h1.6v5.2z"/><path fill="#3a8a43" d="M12 3c-2.6 0-4.6 1.6-5 3.8 1.6-.9 3.2-1 5-.4 1.8-.6 3.4-.5 5 .4C16.6 4.6 14.6 3 12 3z"/></svg>
+      <span>Pixel Isle</span>
+    </div>
+    <div class="stats panel" id="stats">
+      <div class="stat" id="stat-money" title="Ngân sách">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#f5c542"/><circle cx="12" cy="12" r="6.3" fill="none" stroke="#b8860b" stroke-width="1.6"/><path d="M12 8v8M9.8 10.2c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.4-2.2 1.8-2.2.8-2.2 1.8 1 1.6 2.2 1.6 2.2-.6 2.2-1.6" fill="none" stroke="#8a6408" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span class="val" id="v-money">∞</span>
+        <span class="delta" id="v-delta"></span>
+        <span class="badge" id="v-sandbox">SANDBOX</span>
+      </div>
+      <div class="stat" title="Dân số">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="#7fc8f8"/><path d="M3 19c0-3.4 2.7-6 6-6s6 2.6 6 6z" fill="#7fc8f8"/><circle cx="16.5" cy="9" r="2.6" fill="#4b9fd6"/><path d="M13.6 13.6c.9-.4 1.9-.6 2.9-.6 2.8 0 5 2.2 5 5V19h-5.3c0-2-.9-4-2.6-5.4z" fill="#4b9fd6"/></svg>
+        <span class="lbl">Dân số</span><span class="val" id="v-pop">0</span>
+      </div>
+      <div class="stat" title="Việc làm (đã có người / tổng)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="12" rx="2.2" fill="#e8a25a"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5" fill="none" stroke="#b5702c" stroke-width="1.8"/><rect x="3" y="11.5" width="18" height="2" fill="#b5702c"/></svg>
+        <span class="lbl">Việc làm</span><span class="val" id="v-jobs">0/0</span>
+      </div>
+      <div class="stat" title="Hạnh phúc">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffd166"/><circle cx="9" cy="10" r="1.3" fill="#7a4b12"/><circle cx="15" cy="10" r="1.3" fill="#7a4b12"/><path d="M8 14c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="#7a4b12" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="lbl">Hạnh phúc</span><span class="val" id="v-happy">—</span>
+      </div>
+      <div class="stat" id="stat-power" title="Điện (cung / cầu)">
+        <svg viewBox="0 0 24 24"><path d="M13.5 2 5 13.5h6L9.8 22 19 10h-6z" fill="#ffd43b"/></svg>
+        <span class="val" id="v-power">0/0</span>
+      </div>
+      <div class="stat" id="stat-water" title="Nước (cung / cầu)">
+        <svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" fill="#4dabf7"/><path d="M9 15a3 3 0 0 0 3 3" fill="none" stroke="#d0ebff" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="val" id="v-water">0/0</span>
+      </div>
+      <div class="stat" title="Ngày">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="#dfe7ee"/><rect x="3.5" y="5" width="17" height="4.5" rx="2" fill="#e5534b"/><path d="M8 3v4M16 3v4" stroke="#5b6b78" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span class="val" id="v-day">Ngày 1</span>
+      </div>
+    </div>
+    <button class="icon-btn panel" id="btn-settings" aria-label="Cài đặt" title="Cài đặt">
+      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
+  </header>
+
+  <!-- SIDE CONTROLS -->
+  <div id="side">
+    <button class="icon-btn panel" id="btn-zoom-in" aria-label="Phóng to" title="Phóng to">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn panel" id="btn-zoom-out" aria-label="Thu nhỏ" title="Thu nhỏ">
+      <svg viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn panel" id="btn-home" aria-label="Về trung tâm" title="Về trung tâm">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
+    <button class="icon-btn panel accent" id="btn-expand" aria-label="Mở rộng bản đồ" title="Mở rộng bản đồ">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div id="hint" class="panel" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <!-- INFO PANEL -->
+  <aside id="info" class="panel" hidden>
+    <div class="info-head">
+      <canvas id="info-thumb" width="44" height="44"></canvas>
+      <div class="info-titles">
+        <div class="info-title" id="info-title">—</div>
+        <div class="info-sub" id="info-sub">—</div>
+      </div>
+      <button class="icon-btn sm" id="info-close" aria-label="Đóng">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="info-rows" id="info-rows"></div>
+    <button class="btn danger full" id="info-demolish">Phá dỡ công trình</button>
+  </aside>
+
+  <!-- BOTTOM TOOLBAR -->
+  <footer id="toolbar">
+    <div id="tray" class="panel" hidden>
+      <div id="tray-items"></div>
+    </div>
+    <nav id="cats" class="panel" aria-label="Danh mục xây dựng"></nav>
+  </footer>
+
+  <!-- MODAL -->
+  <div id="modal" class="modal" hidden>
+    <div class="sheet panel" role="dialog" aria-modal="true">
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+      <div id="modal-actions"></div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

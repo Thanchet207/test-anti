@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+.idea/
+*.iml
