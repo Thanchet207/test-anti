@@ -1,5 +1,8 @@
 node_modules/
 dist/
+build/
+__pycache__/
+*.pyc
 .DS_Store
 *.log
 
@@ -10,6 +13,9 @@ dist/
 *.key
 *.keystore
 *.jks
+*secret*
+*token*
+.git-credentials
 
 # Android / Gradle build outputs
 *.apk
