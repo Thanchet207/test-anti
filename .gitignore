@@ -1,8 +1,19 @@
 node_modules/
+dist/
 .DS_Store
 *.log
 
+# Environment & sensitive credentials
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+
 # Android / Gradle build outputs
+*.apk
+*.aab
 android/.gradle/
 android/build/
 android/app/build/
