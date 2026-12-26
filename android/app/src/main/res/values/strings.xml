@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Hải Tặc Truyền Kỳ</string>
+    <string name="title_activity_main">Hải Tặc Truyền Kỳ</string>
+    <string name="package_name">com.haitac.huyenthoai</string>
+    <string name="custom_url_scheme">com.haitac.huyenthoai</string>
+</resources>

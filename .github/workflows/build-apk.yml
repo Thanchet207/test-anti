@@ -1,0 +1,75 @@
+name: Build & Release HuyenThoaiHaiTac APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java JDK 21 (Capacitor 7)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & build web bundle
+        run: |
+          npm ci || npm install
+          npx tsc --noEmit
+          npm run build
+
+      - name: Sync Capacitor Android & enforce sensorLandscape
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          sed -i 's/android:screenOrientation="portrait"/android:screenOrientation="sensorLandscape"/g' android/app/src/main/AndroidManifest.xml
+
+      - name: Build Debug APK with Gradle
+        run: |
+          chmod +x android/gradlew
+          cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK with run number
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "HuyenThoaiHaiTac-build-${{ github.run_number }}.apk"
+          ls -lh "HuyenThoaiHaiTac-build-${{ github.run_number }}.apk"
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Huyền Thoại Hải Tặc - Build #${{ github.run_number }}"
+          body: |
+            Bản build APK tự động cho **Huyền Thoại Hải Tặc v3.0 — Bản Mở Rộng: Bá Khí Tự Do (Landscape 16:9 Toàn Màn Hình)**.
+            - Màn hình ngang `sensorLandscape` toàn màn hình ẩn thanh trạng thái (`100dvw x 100dvh`).
+            - Đầy đủ **77 Tướng** (52 tướng gốc + 25 tướng SP/UR/SS+ Arc Egghead – Elbaf – Ngũ Lão Tinh).
+            - Thú Cưng Chiến Đấu (**U Linh Mã**), Trái Ác Quỷ +20 (**Trái Ngủ**), **Luyện Hồn Kỹ Năng**, **Skin Đổi Cut-in Nộ**, **PvP Cân Bằng E5 Lv.350** & **Rương L3**.
+            - Tải trực tiếp file `.apk` bên dưới về điện thoại Android để cài đặt.
+          files: HuyenThoaiHaiTac-build-*.apk
+
+      - name: Upload APK Backup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuyenThoaiHaiTac-build-${{ github.run_number }}
+          path: HuyenThoaiHaiTac-build-*.apk

@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100dvw;
+  max-width: 100dvw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #050d17;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.pt-safe {
+  padding-top: max(0.35rem, var(--sat));
+}
+
+.pb-safe {
+  padding-bottom: max(0.35rem, var(--sab));
+}
+
+.pl-safe {
+  padding-left: max(0.5rem, var(--sal));
+}
+
+.pr-safe {
+  padding-right: max(0.5rem, var(--sar));
+}
+
+.px-safe {
+  padding-left: max(0.6rem, var(--sal));
+  padding-right: max(0.6rem, var(--sar));
+}
+
+/* Custom sleek pirate scrollbar for inner lists */
+.pirate-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.35) rgba(7, 19, 32, 0.4);
+}
+
+.pirate-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.pirate-scroll::-webkit-scrollbar-track {
+  background: rgba(7, 19, 32, 0.4);
+}
+
+.pirate-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.38);
+  border-radius: 9999px;
+}
+
+/* Nautical wooden plank subtle texture */
+.deck-surface {
+  background-image:
+    linear-gradient(180deg, rgba(12, 31, 53, 0.72) 0%, rgba(7, 19, 32, 0.92) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.02) 0px,
+      rgba(255, 255, 255, 0.02) 24px,
+      rgba(0, 0, 0, 0.08) 24px,
+      rgba(0, 0, 0, 0.08) 26px
+    );
+}
+
+.wood-panel {
+  background: linear-gradient(180deg, #351d13 0%, #22130c 100%);
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.ocean-panel {
+  background: linear-gradient(180deg, rgba(19, 47, 79, 0.88) 0%, rgba(9, 24, 41, 0.95) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes waveDrift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-14px);
+  }
+}
+
+.animate-wave {
+  animation: waveDrift 5s ease-in-out infinite;
+}

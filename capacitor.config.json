@@ -1,0 +1,9 @@
+{
+  "appId": "com.haitac.huyenthoai",
+  "appName": "Hải Tặc Truyền Kỳ",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#071320",
+    "allowMixedContent": true
+  }
+}
