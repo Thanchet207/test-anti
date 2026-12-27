@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Anchor, ArrowLeftRight, Flame, Shield, Sparkles, Wand2, X } from 'lucide-react';
+import { Anchor, ArrowLeftRight, Flame, Shield, Sparkles, Swords, Wand2, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { CLASS_META, FACTION_META, getHeroMap } from '../data/heroes';
+import { FACTION_META, getHeroMap } from '../data/heroes';
 import { PET_TEMPLATES } from '../data/pets';
 import { WARSHIP_TEMPLATES } from '../data/ships';
 import { computeHeroStats, computeTeamPower, evaluateTeamAura } from '../engine/stats';
@@ -15,7 +15,7 @@ import type {
   PetId,
   WarshipId,
 } from '../types/game';
-import { FactionIcon, PetAvatarSvg, PirateAvatar, StarDisplay } from './PirateAvatar';
+import { FactionIcon, PetAvatarSvg, PirateAvatar, PirateSprite2D, StarDisplay } from './PirateAvatar';
 
 interface FormationModalProps {
   formation: (string | null)[];
@@ -31,9 +31,16 @@ interface FormationModalProps {
   onSelectShip: (id: WarshipId) => void;
   onSelectPet: (id: PetId) => void;
   onChangeFormation: (nextFormation: (string | null)[]) => void;
+  onStartBattleNow?: () => void;
   onClose: () => void;
 }
 
+/**
+ * Màn Hình Xếp Đội Hình Chuẩn Bản Gốc (Nền Giấy Da Cổ + Khung Gỗ Vàng Đồng):
+ * - Chia Hàng Sau (4 ô) – Hàng Trước (2 ô) – Chiến Hạm (1 ô) & Pet
+ * - Dòng Buff Hệ tự tính (+% Máu, +% Công, +% Miễn khống, +% Giảm sát thương)
+ * - Thanh chọn tướng ngang phía dưới và nút "Chiến đấu"
+ */
 export const FormationModal: React.FC<FormationModalProps> = ({
   formation,
   ownedHeroes,
@@ -48,10 +55,10 @@ export const FormationModal: React.FC<FormationModalProps> = ({
   onSelectShip,
   onSelectPet,
   onChangeFormation,
+  onStartBattleNow,
   onClose,
 }) => {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [dragFromSlot, setDragFromSlot] = useState<number | null>(null);
   const [factionFilter, setFactionFilter] = useState<FactionType | 'ALL'>('ALL');
 
   const heroMap = getHeroMap(customHeroes);
@@ -155,59 +162,46 @@ export const FormationModal: React.FC<FormationModalProps> = ({
     setSelectedSlot(null);
   };
 
-  const renderDeckSlot = (slotIndex: number) => {
+  const renderSlotBox = (slotIndex: number) => {
     const heroId = formation[slotIndex];
     const owned = heroId ? ownedHeroes[heroId] : undefined;
     const tpl = heroId ? heroMap[heroId] : undefined;
     const isSelected = selectedSlot === slotIndex;
 
     return (
-      <div
+      <button
         key={slotIndex}
-        draggable={Boolean(heroId)}
-        onDragStart={() => setDragFromSlot(slotIndex)}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={() => {
-          if (dragFromSlot !== null && dragFromSlot !== slotIndex) {
-            soundEngine.playClick();
-            const next = [...formation];
-            const tmp = next[dragFromSlot];
-            next[dragFromSlot] = next[slotIndex];
-            next[slotIndex] = tmp;
-            onChangeFormation(next);
-          }
-          setDragFromSlot(null);
-        }}
+        type="button"
         onClick={() => handleSlotTap(slotIndex)}
-        className={`relative rounded-xl p-1.5 flex items-center gap-2 cursor-pointer transition select-none min-h-[54px] ${
+        className={`relative rounded-xl p-1 flex items-center gap-1.5 text-left transition min-h-[54px] ${
           isSelected
-            ? 'bg-amber-500/25 border-2 border-amber-300 shadow-lg'
+            ? 'bg-amber-200 border-2 border-red-700 shadow-lg'
             : heroId
-              ? 'bg-ocean-900/90 border border-amber-500/35'
-              : 'bg-ocean-950/60 border border-dashed border-slate-600 justify-center'
+              ? 'htht-parchment-card'
+              : 'bg-amber-950/10 border-2 border-dashed border-amber-700/45 justify-center'
         }`}
       >
-        <span className="absolute top-0.5 right-1 text-[8px] font-black text-amber-400/80">
+        <span className="absolute top-0.5 right-1 text-[8px] font-black text-amber-800">
           #{slotIndex + 1}
         </span>
 
         {owned && tpl ? (
           <>
-            <PirateAvatar heroId={owned.heroId} skinId={owned.equippedSkinId} size={38} />
+            <PirateSprite2D heroId={owned.heroId} skinId={owned.equippedSkinId} width={34} height={44} />
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-bold text-white truncate">{tpl.name}</div>
+              <div className="text-[9px] font-black text-wood-900 truncate">{tpl.name}</div>
               <div className="flex items-center gap-1 mt-0.5">
-                <span className="text-[9px] font-bold text-amber-300">Lv.{owned.level}</span>
+                <span className="text-[8px] font-black text-amber-800">Lv.{owned.level}</span>
                 <StarDisplay stars={owned.stars} compact />
               </div>
             </div>
           </>
         ) : (
-          <div className="text-center text-[9px] text-slate-400 font-semibold">
+          <span className="text-[9px] font-bold text-wood-600">
             + {slotIndex < 2 ? 'Hàng Trước' : 'Hàng Sau'}
-          </div>
+          </span>
         )}
-      </div>
+      </button>
     );
   };
 
@@ -224,225 +218,206 @@ export const FormationModal: React.FC<FormationModalProps> = ({
     );
 
   return (
-    <div className="fixed inset-0 z-50 bg-ocean-950 flex flex-col pt-safe pb-safe px-safe">
-      <div className="px-3 py-1.5 border-b border-amber-500/25 bg-ocean-900 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <h2 className="text-xs font-black text-amber-300 uppercase">
-            Đội Hình 6v6 Ngang • Tàu Chiến & Thú Cưng
-          </h2>
-          <span className="text-xs text-slate-300">
-            Tổng LC: <strong className="text-amber-300">{totalPower.toLocaleString('vi-VN')}</strong>
-          </span>
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded-full font-bold flex items-center gap-1 ${
-              aura.active
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                : 'bg-slate-800 text-slate-400'
-            }`}
-          >
-            <Sparkles className="w-3 h-3" /> {aura.name}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            id="btn-auto-deploy"
-            onClick={handleAutoDeploy}
-            className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-black flex items-center gap-1 active:scale-95 transition"
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>Tối Ưu</span>
-          </button>
-          <button
-            id="btn-close-formation"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-ocean-800 text-slate-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-1.5 px-safe pt-safe pb-safe">
+      <div className="w-full h-full max-w-[890px] max-h-[415px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+        {/* Header + Live Faction Aura Buff Line */}
+        <div className="px-3 py-1 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-black text-amber-200 uppercase shrink-0">
+              Xếp Đội Hình Xuất Chiến
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/50 border border-amber-400/60 text-[10px] font-black text-amber-300 shrink-0">
+              LC: {totalPower.toLocaleString('vi-VN')}
+            </span>
+            <span className="text-[10px] font-bold text-emerald-300 truncate flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+              {aura.active
+                ? `${aura.name}: +${aura.hpBonusPct}% Máu, +${aura.atkBonusPct}% Công, +${aura.ccImmunePct}% Miễn khống, +${aura.dmgRedPct}% Giảm ST`
+                : 'Xếp từ 3 tướng cùng Hệ hoặc đủ 6 Hệ để nhận Buff Hệ'}
+            </span>
+          </div>
 
-      <div className="flex-1 min-h-0 p-2.5 grid grid-cols-12 gap-2.5 overflow-hidden">
-        {/* LEFT COLUMN (5 cols): Left-to-Right 2-Column Formation Board + Pet & Ship */}
-        <div className="col-span-5 pirate-scroll space-y-2 pr-1">
-          <div className="rounded-2xl wood-panel border border-amber-500/35 p-2.5">
-            <div className="flex items-center justify-between text-[10px] text-amber-200 mb-1.5">
-              <span className="font-bold flex items-center gap-1">
-                <ArrowLeftRight className="w-3 h-3 text-amber-400" />
-                Chạm 2 ô để đổi chỗ
-              </span>
-              <span className="font-black text-amber-300">
-                {formation.filter(Boolean).length}/6 Tướng
-              </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              id="btn-auto-deploy"
+              onClick={handleAutoDeploy}
+              className="px-2.5 py-1 rounded-lg htht-btn-gold text-[10px] flex items-center gap-1"
+            >
+              <Wand2 className="w-3 h-3" /> Ra Trận Nhanh
+            </button>
+            <button
+              id="btn-close-formation"
+              onClick={onClose}
+              className="p-1 rounded-lg bg-red-700 border border-amber-300 text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body: Top Parchment Formation Board (Back 4 - Front 2 - Warship 1) + Bottom Hero Strip */}
+        <div className="flex-1 min-h-0 htht-parchment p-2 flex flex-col justify-between gap-2 overflow-hidden">
+          {/* Top Section: Hàng Sau (4 ô) | Hàng Trước (2 ô) | Chiến Hạm (1 ô) + Pet */}
+          <div className="grid grid-cols-12 gap-2 items-stretch">
+            {/* Hàng Sau (4 ô - 2x2) */}
+            <div className="col-span-5 rounded-xl bg-amber-900/10 border border-amber-700/35 p-1.5 space-y-1">
+              <div className="flex items-center justify-between text-[9px] font-black text-wood-900">
+                <span className="flex items-center gap-1">
+                  <Flame className="w-3 h-3 text-red-700" /> Hàng sau (4 ô)
+                </span>
+                <span className="text-[8px] text-wood-600 flex items-center gap-0.5">
+                  <ArrowLeftRight className="w-2.5 h-2.5" /> Chạm 2 ô đổi chỗ
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[2, 3, 4, 5].map((idx) => renderSlotBox(idx))}
+              </div>
             </div>
 
-            {/* True Landscape Battlefield Orientation: Back Column (Left) & Front Column (Right) */}
-            <div className="grid grid-cols-2 gap-2 items-center">
+            {/* Hàng Trước (2 ô) */}
+            <div className="col-span-3 rounded-xl bg-amber-900/10 border border-amber-700/35 p-1.5 space-y-1">
+              <div className="text-[9px] font-black text-wood-900 flex items-center gap-1">
+                <Shield className="w-3 h-3 text-amber-800" /> Hàng trước (2 ô)
+              </div>
               <div className="space-y-1.5">
-                <div className="text-[9px] font-black text-sky-300 uppercase flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Hàng Sau (Slot 3–6)
-                </div>
-                {[2, 3, 4, 5].map((idx) => renderDeckSlot(idx))}
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-[9px] font-black text-amber-300 uppercase flex items-center gap-1">
-                  <Shield className="w-3 h-3" /> Hàng Trước (Slot 1–2)
-                </div>
-                {renderDeckSlot(0)}
-                {renderDeckSlot(1)}
+                {renderSlotBox(0)}
+                {renderSlotBox(1)}
               </div>
             </div>
-          </div>
 
-          {/* Pet Selector */}
-          <div className="rounded-xl ocean-panel border border-red-400/35 p-2">
-            <div className="text-[10px] font-black text-amber-300 uppercase mb-1 flex items-center gap-1">
-              <Flame className="w-3 h-3 text-red-400" /> Thú Cưng Chiến Đấu
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {PET_TEMPLATES.map((pet) => {
-                const lv = unlockedPets[pet.id] ?? 0;
-                const isSelected = activePetId === pet.id;
-                return (
-                  <button
-                    key={pet.id}
-                    disabled={lv <= 0}
-                    onClick={() => {
-                      soundEngine.playClick();
-                      onSelectPet(pet.id);
-                    }}
-                    className={`p-1 rounded-lg text-left border flex items-center gap-1 transition ${
-                      isSelected
-                        ? 'bg-amber-500/25 border-amber-300'
-                        : lv > 0
-                          ? 'bg-ocean-950 border-slate-700'
-                          : 'bg-ocean-950/40 border-slate-800 opacity-50'
-                    }`}
-                  >
-                    <PetAvatarSvg petId={pet.id} size={26} />
-                    <div className="min-w-0">
-                      <div className="text-[8px] font-black text-white truncate">{pet.name}</div>
-                      <div className="text-[8px] font-bold text-amber-300">
-                        {lv > 0 ? `Lv.${lv}` : 'Khóa'}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+            {/* Chiến Hạm (1 ô) & Thú Cưng */}
+            <div className="col-span-4 rounded-xl bg-amber-900/10 border border-amber-700/35 p-1.5 flex flex-col justify-between gap-1">
+              <div>
+                <div className="text-[9px] font-black text-wood-900 flex items-center gap-1 mb-1">
+                  <Anchor className="w-3 h-3 text-blue-800" /> Chiến hạm (1 ô) & Pet
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {WARSHIP_TEMPLATES.map((ship) => {
+                    const lv = unlockedShips[ship.id] ?? 0;
+                    const active = activeShipId === ship.id;
+                    return (
+                      <button
+                        key={ship.id}
+                        disabled={lv <= 0}
+                        onClick={() => onSelectShip(ship.id)}
+                        className={`px-1.5 py-0.5 rounded text-[8px] font-black border ${
+                          active
+                            ? 'htht-btn-gold'
+                            : lv > 0
+                              ? 'bg-white/80 text-wood-800 border-amber-500'
+                              : 'bg-slate-300 text-slate-500 opacity-50'
+                        }`}
+                      >
+                        ⛵ {ship.name.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          {/* Warship Selector */}
-          <div className="rounded-xl ocean-panel border border-amber-500/25 p-2">
-            <div className="text-[10px] font-black text-amber-300 uppercase mb-1 flex items-center gap-1">
-              <Anchor className="w-3 h-3" /> Thuyền Chiến
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {WARSHIP_TEMPLATES.map((ship) => {
-                const lv = unlockedShips[ship.id] ?? 0;
-                const isSelected = activeShipId === ship.id;
-                return (
-                  <button
-                    key={ship.id}
-                    disabled={lv <= 0}
-                    onClick={() => {
-                      soundEngine.playClick();
-                      onSelectShip(ship.id);
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[9px] font-bold border transition ${
-                      isSelected
-                        ? 'bg-amber-500 text-slate-950 border-amber-200 font-black'
-                        : lv > 0
-                          ? 'bg-ocean-950 text-slate-200 border-slate-700'
-                          : 'bg-ocean-950/40 text-slate-600 border-slate-800'
-                    }`}
-                  >
-                    {ship.name} {lv > 0 ? `Lv.${lv}` : '(Khóa)'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+              <div className="flex items-center gap-1">
+                {PET_TEMPLATES.map((pet) => {
+                  const lv = unlockedPets[pet.id] ?? 0;
+                  const active = activePetId === pet.id;
+                  return (
+                    <button
+                      key={pet.id}
+                      disabled={lv <= 0}
+                      onClick={() => onSelectPet(pet.id)}
+                      className={`flex-1 p-1 rounded-lg border flex items-center gap-1 ${
+                        active
+                          ? 'bg-amber-200 border-red-800'
+                          : 'bg-white/75 border-amber-500/50 disabled:opacity-45'
+                      }`}
+                    >
+                      <PetAvatarSvg petId={pet.id} size={22} />
+                      <span className="text-[8px] font-black text-wood-900 truncate">
+                        {pet.name.split(' ')[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-        {/* RIGHT COLUMN (7 cols): Faction Filter + 3-Column Hero Roster */}
-        <div className="col-span-7 flex flex-col min-h-0 overflow-hidden">
-          <div className="flex items-center gap-1 overflow-x-auto pb-1.5 shrink-0">
-            {(
-              [
-                'ALL',
-                'NHANH_NHEN',
-                'BEN_BI',
-                'CHINH_XAC',
-                'SINH_KHI',
-                'THONG_MINH',
-                'MINH_MAN',
-              ] as const
-            ).map((fac) => (
               <button
-                key={fac}
-                onClick={() => setFactionFilter(fac)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 transition ${
-                  factionFilter === fac
-                    ? 'bg-amber-500 text-slate-950 font-black'
-                    : 'bg-ocean-900 text-slate-300 border border-slate-700/70'
-                }`}
+                onClick={() => {
+                  if (onStartBattleNow) onStartBattleNow();
+                  else onClose();
+                }}
+                className="w-full py-1.5 rounded-xl htht-btn-orange text-xs flex items-center justify-center gap-1.5"
               >
-                {fac === 'ALL' ? 'Tất Cả' : FACTION_META[fac].short}
+                <Swords className="w-3.5 h-3.5" />
+                <span>{onStartBattleNow ? 'Chiến đấu!' : 'Lưu Đội Hình'}</span>
               </button>
-            ))}
+            </div>
           </div>
 
-          <div className="flex-1 pirate-scroll grid grid-cols-3 gap-2 content-start pr-1">
-            {rosterList.map((oh) => {
-              const tpl = heroMap[oh.heroId];
-              const stats = computeHeroStats(
-                oh,
-                equipment,
-                customHeroes,
-                undefined,
-                guildTech,
-                devilFruits
-              );
-              const slotIdx = formation.indexOf(oh.heroId);
-              const inTeam = slotIdx !== -1;
+          {/* Bottom Section: Faction Filter + Horizontal / Grid Hero Selector */}
+          <div className="flex-1 min-h-0 rounded-xl htht-parchment-card p-1.5 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-1 border-b border-amber-700/20 shrink-0">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    'ALL',
+                    'NHANH_NHEN',
+                    'BEN_BI',
+                    'CHINH_XAC',
+                    'SINH_KHI',
+                    'THONG_MINH',
+                    'MINH_MAN',
+                  ] as const
+                ).map((fac) => (
+                  <button
+                    key={fac}
+                    onClick={() => setFactionFilter(fac)}
+                    className={`px-2 py-0.5 rounded text-[9px] font-black flex items-center gap-1 ${
+                      factionFilter === fac
+                        ? 'htht-btn-gold'
+                        : 'bg-amber-100/80 text-wood-800 border border-amber-400/50'
+                    }`}
+                  >
+                    {fac !== 'ALL' && <FactionIcon faction={fac} size={11} />}
+                    <span>{fac === 'ALL' ? 'Tất Cả' : FACTION_META[fac].short}</span>
+                  </button>
+                ))}
+              </div>
+              <span className="text-[9px] font-black text-wood-700">
+                Đã chọn: {formation.filter(Boolean).length}/6
+              </span>
+            </div>
 
-              return (
-                <button
-                  key={oh.heroId}
-                  onClick={() => handleHeroRosterTap(oh.heroId)}
-                  className={`relative rounded-xl p-2 text-left transition active:scale-95 border ${
-                    inTeam
-                      ? 'bg-amber-950/40 border-amber-400'
-                      : 'bg-ocean-900/80 border-slate-700/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <PirateAvatar heroId={oh.heroId} skinId={oh.equippedSkinId} size={38} />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[9px] text-slate-300 flex items-center gap-1 truncate">
-                        <FactionIcon faction={tpl.faction} size={10} />
-                        <span className="truncate">{CLASS_META[tpl.heroClass].short}</span>
-                      </div>
-                      <div className="text-[10px] font-bold text-amber-300">Lv.{oh.level}</div>
-                      <StarDisplay stars={oh.stars} compact />
-                    </div>
-                  </div>
-                  <div className="mt-1 text-[10px] font-bold text-white truncate">{tpl.name}</div>
-                  <div className="mt-0.5 flex items-center justify-between gap-1">
-                    <span className="text-[9px] text-slate-400 truncate">
-                      LC {stats.power.toLocaleString('vi-VN')}
+            <div className="flex-1 pirate-scroll pt-1.5 grid grid-cols-6 md:grid-cols-8 gap-1.5">
+              {rosterList.map((oh) => {
+                const tpl = heroMap[oh.heroId];
+                const inTeam = formation.includes(oh.heroId);
+                return (
+                  <button
+                    key={oh.heroId}
+                    onClick={() => handleHeroRosterTap(oh.heroId)}
+                    className={`relative rounded-lg p-1 flex flex-col items-center border transition active:scale-95 ${
+                      inTeam
+                        ? 'bg-emerald-100 border-2 border-emerald-700'
+                        : 'bg-white/80 border-amber-400/60'
+                    }`}
+                  >
+                    <PirateAvatar
+                      heroId={oh.heroId}
+                      skinId={oh.equippedSkinId}
+                      size={44}
+                      levelBadge={oh.level}
+                    />
+                    <span className="text-[8px] font-black text-wood-900 truncate w-full text-center mt-0.5">
+                      {tpl.name.split(' (')[0]}
                     </span>
                     {inTeam && (
-                      <span className="px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black shrink-0">
-                        #{slotIdx + 1}
+                      <span className="absolute top-0.5 left-0.5 px-1 rounded bg-emerald-600 text-white text-[7px] font-black">
+                        ✓
                       </span>
                     )}
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

@@ -1,12 +1,20 @@
 import { getAllHeroes, getHeroMap, RARITY_META } from '../data/heroes';
 import { HERO_SKINS } from '../data/skins';
+import {
+  getPuppetKey,
+  makeDefaultTalentBook,
+  makeDefaultVoidImprint,
+} from '../data/treasuresAndPuppets';
 import type {
+  ChatLineItem,
+  DispatchBountyQuest,
   EquipSlot,
   EquipmentItem,
   FactionType,
   GameSaveState,
   GiftcodeDefinition,
   HeroTemplate,
+  MailMessage,
   OwnedDevilFruit,
   OwnedHero,
   Rarity,
@@ -19,13 +27,22 @@ function todayIsoDate(): string {
 }
 
 /**
- * Built-in Official Giftcodes (V2 + V3 Bản Mở Rộng Bá Khí Tự Do):
- * - BAKHITUDO: 15 Rương L3 Tự Chọn + 500 Thùng Bia + 200 Dép Luffy + 50.000 Kim Cương
- * - BKTD2511: Pet U Linh Mã + Trái Ngủ (+10) + 500 Đá Luyện Hồn
- * - NGULAOTINH: Mở khóa ngay bộ 5 Ngũ Lão Tinh + 100.000.000 Beli
- * - HTHTVIP, LUFFYNIKA, VUAAHITAC, VUAHAITAC, TANTHU2026
+ * Built-in Official Giftcodes (V2 + V3 + V4 Chuẩn Bản Gốc & Lính Chì):
  */
 export const BUILTIN_GIFTCODES: GiftcodeDefinition[] = [
+  {
+    code: 'LINHCHI2026',
+    description:
+      'Quà Ra Mắt Phôi Lính Chì 3D (5 Lính Chì 10★, 10 Lính Chì 6★, 5 Rương L1/L2/L3, 30.000 KC)',
+    rewards: {
+      grantPuppet10Star: 5,
+      grantPuppet6Star: 10,
+      l1Chests: 5,
+      l2Chests: 5,
+      l3Chests: 5,
+      diamonds: 30_000,
+    },
+  },
   {
     code: 'BAKHITUDO',
     description:
@@ -44,6 +61,7 @@ export const BUILTIN_GIFTCODES: GiftcodeDefinition[] = [
       unlockPetId: 'u_linh_ma',
       grantDevilFruit: { templateId: 'trai_ngu_con_mat', level: 10 },
       soulRefineStones: 500,
+      grantPuppet10Star: 2,
     },
   },
   {
@@ -112,14 +130,19 @@ export const BUILTIN_GIFTCODES: GiftcodeDefinition[] = [
   },
 ];
 
-export function makeDefaultOwnedHero(heroId: string, level = 1, stars = 1): OwnedHero {
+export function makeDefaultOwnedHero(heroId: string, level = 1, stars?: number): OwnedHero {
+  const heroMap = getHeroMap();
+  const tpl = heroMap[heroId];
+  const resolvedStars = stars ?? tpl?.initialStars ?? 5;
+
   return {
     heroId,
     level,
     ascension: 0,
-    stars,
+    stars: resolvedStars,
     eTalents: {},
     treasureStars: 0,
+    equippedTreasureId: null,
     haki: {
       unlocked: false,
       type: 'VU_TRANG',
@@ -130,7 +153,11 @@ export function makeDefaultOwnedHero(heroId: string, level = 1, stars = 1): Owne
       extraVal: 0,
     },
     soulRefineLevel: 0,
+    voidImprint: makeDefaultVoidImprint(),
+    talentBook: makeDefaultTalentBook(),
     equippedSkinId: null,
+    locked: false,
+    favorite: false,
     spentBeli: 0,
     spentExp: 0,
     spentStones: 0,
@@ -140,8 +167,92 @@ export function makeDefaultOwnedHero(heroId: string, level = 1, stars = 1): Owne
   };
 }
 
+export function generateDispatchBountyQuests(): DispatchBountyQuest[] {
+  const pool: Omit<DispatchBountyQuest, 'id' | 'completed'>[] = [
+    { title: 'Tuần Tra Vịnh Làng Cối Xay Gió', stars: 1, rewardDiamonds: 35 },
+    { title: 'Hộ Tống Tàu Buôn Nhà Hàng Baratie', stars: 2, rewardDiamonds: 60, rewardHeroShards: 10 },
+    { title: 'Giải Cứu Ngôi Làng Cocoyasi', stars: 3, rewardDiamonds: 100, rewardTreasureStones: 15 },
+    { title: 'Truy Bắt Tàn Quân Baroque Works', stars: 4, rewardDiamonds: 160, rewardBeerMugs: 1 },
+    { title: 'Khám Phá Phế Tích Vàng Shandora', stars: 5, rewardDiamonds: 260, rewardTreasureStones: 30 },
+    { title: 'Đột Nhập Kho Báu Pháo Đài G-8', stars: 6, rewardDiamonds: 450, rewardBeerMugs: 2 },
+    { title: 'Mật Lệnh Tứ Hoàng: Giải Mã Poneglyph Đỏ', stars: 7, rewardDiamonds: 800, rewardTreasureStones: 60, rewardBeerMugs: 3 },
+  ];
+  return [0, 1, 2, 3, 4].map((idx) => {
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      ...pick,
+      id: `bounty_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+      completed: false,
+    };
+  });
+}
+
+function createInitialMails(): MailMessage[] {
+  return [
+    {
+      id: 'mail_welcome_v4',
+      title: 'Quà Mừng Sảnh Bãi Biển Thousand Sunny & Phôi Chibi 3D!',
+      sender: 'Tổng Bộ Hải Tặc',
+      body: 'Chào mừng Thuyền Trưởng! Tặng kèm Phôi Lính Chì 6★ & 10★, Thùng Bia, Rương L1/L2 và Kim Cương để trải nghiệm Thức Tỉnh & Ấn Ký V1–V4 ngay!',
+      createdAt: Date.now() - 120_000,
+      read: false,
+      claimed: false,
+      rewards: {
+        diamonds: 5000,
+        beli: 500_000,
+        beerMugs: 10,
+        l1Chests: 2,
+        l2Chests: 1,
+        grantPuppet6Star: 2,
+        grantPuppet10Star: 1,
+      },
+    },
+    {
+      id: 'mail_tips_codes',
+      title: 'Danh Sách Mã Giftcode VIP Toàn Server',
+      sender: 'Nami Hoa Tiêu',
+      body: 'Nhập ngay tại Sự Kiện -> Giftcode: LINHCHI2026, BAKHITUDO, BKTD2511, NGULAOTINH, HTHTVIP để nhận trọn bộ Tướng SP, Pet U Linh Mã và Lính Chì 10★!',
+      createdAt: Date.now() - 60_000,
+      read: false,
+      claimed: false,
+      rewards: {
+        diamonds: 1888,
+        wheelCoins: 10,
+        soulRefineStones: 50,
+      },
+    },
+  ];
+}
+
+function createInitialChatHistory(): ChatLineItem[] {
+  return [
+    {
+      id: 'c1',
+      sender: 'Hệ Thống',
+      vip: 20,
+      text: '[Thông báo] Thuyền Trưởng Roger vừa thức tỉnh Shanks Film Red lên Ấn Ký Lõi V4!',
+      channel: 'HE_THONG',
+    },
+    {
+      id: 'c2',
+      sender: 'Ace Hỏa Quyền',
+      vip: 8,
+      text: 'Anh em nhớ vào Sự Kiện nhập mã LINHCHI2026 và BAKHITUDO nhận 15 Rương L3 nhé!',
+      channel: 'THE_GIOI',
+    },
+    {
+      id: 'c3',
+      sender: 'Nami Tiểu Thư',
+      vip: 12,
+      text: 'Tiệm đồ ghép 3 trang bị Tím lên Vàng rồi lên Cam lực chiến tăng vọt luôn!',
+      channel: 'HAM_DOI',
+    },
+  ];
+}
+
 export function createInitialSaveState(): GameSaveState {
-  const starterIds = [
+  // Core 6-hero lineup (5★) + starter 1★–4★ low-tier heroes so Huyết Tế & Luyện Tướng work right away!
+  const starterMainIds = [
     'luffy_snakeman',
     'sanji_germa',
     'jinbe_wano',
@@ -149,15 +260,29 @@ export function createInitialSaveState(): GameSaveState {
     'brook',
     'god_usopp',
   ];
+  const starterLowTierIds = [
+    'tan_binh_hai_quan', // 1★
+    'thuy_thu_hai_tac', // 1★
+    'phao_thu_hai_quan', // 2★
+    'alvida_iron', // 3★
+    'morgan_axe', // 3★
+    'coby_marine', // 4★
+    'buggy_east', // 4★
+    'arlong_saw', // 4★
+  ];
+
   const ownedHeroes: Record<string, OwnedHero> = {};
-  for (const id of starterIds) {
+  for (const id of starterMainIds) {
     const isSS = id === 'luffy_snakeman' || id === 'sanji_germa' || id === 'jinbe_wano';
-    ownedHeroes[id] = makeDefaultOwnedHero(id, isSS ? 12 : 6, isSS ? 3 : 1);
+    ownedHeroes[id] = makeDefaultOwnedHero(id, isSS ? 25 : 15, 5);
+  }
+  for (const id of starterLowTierIds) {
+    ownedHeroes[id] = makeDefaultOwnedHero(id, 1);
   }
 
   const starterGear: EquipmentItem[] = [
     {
-      uid: 'eq_v2_1',
+      uid: 'eq_v4_1',
       name: 'Danh Kiếm Hòa Đạo Nhất Văn',
       slot: 'WEAPON',
       rarity: 'SS',
@@ -165,7 +290,7 @@ export function createInitialSaveState(): GameSaveState {
       equippedHeroId: 'luffy_snakeman',
     },
     {
-      uid: 'eq_v2_2',
+      uid: 'eq_v4_2',
       name: 'Áo Choàng Thuyền Trưởng Đỏ',
       slot: 'CLOAK',
       rarity: 'SS',
@@ -173,7 +298,7 @@ export function createInitialSaveState(): GameSaveState {
       equippedHeroId: 'jinbe_wano',
     },
     {
-      uid: 'eq_v2_3',
+      uid: 'eq_v4_3',
       name: 'Nhẫn La Bàn Log Pose',
       slot: 'RING',
       rarity: 'S',
@@ -181,13 +306,20 @@ export function createInitialSaveState(): GameSaveState {
       equippedHeroId: 'sanji_germa',
     },
     {
-      uid: 'eq_v2_4',
+      uid: 'eq_v4_4',
       name: 'Ủng Chiến Raid Suit',
       slot: 'BOOTS',
       rarity: 'SS',
       enhanceLevel: 1,
       equippedHeroId: 'sanji_germa',
     },
+    // Starter lower-tier gear for Blacksmith 3-to-1 Forge demo!
+    { uid: 'eq_forge_b1', name: 'Đao Thủy Thủ Đông Hải', slot: 'WEAPON', rarity: 'B', enhanceLevel: 0, equippedHeroId: null },
+    { uid: 'eq_forge_b2', name: 'Đao Thủy Thủ Đông Hải', slot: 'WEAPON', rarity: 'B', enhanceLevel: 0, equippedHeroId: null },
+    { uid: 'eq_forge_b3', name: 'Áo Thủy Thủ Tân Binh', slot: 'CLOAK', rarity: 'B', enhanceLevel: 0, equippedHeroId: null },
+    { uid: 'eq_forge_a1', name: 'Trường Đao Tinh Anh', slot: 'WEAPON', rarity: 'A', enhanceLevel: 0, equippedHeroId: null },
+    { uid: 'eq_forge_a2', name: 'Giáp Hải Quân Tinh Anh', slot: 'CLOAK', rarity: 'A', enhanceLevel: 0, equippedHeroId: null },
+    { uid: 'eq_forge_a3', name: 'Giày Đạp Sóng Tinh Anh', slot: 'BOOTS', rarity: 'A', enhanceLevel: 0, equippedHeroId: null },
   ];
 
   const starterFruits: OwnedDevilFruit[] = [
@@ -199,41 +331,69 @@ export function createInitialSaveState(): GameSaveState {
     },
   ];
 
+  const starterPuppets: Record<string, number> = {
+    [getPuppetKey('NHANH_NHEN', 5)]: 3,
+    [getPuppetKey('BEN_BI', 5)]: 2,
+    [getPuppetKey('CHINH_XAC', 5)]: 2,
+    [getPuppetKey('SINH_KHI', 5)]: 2,
+    [getPuppetKey('THONG_MINH', 5)]: 1,
+    [getPuppetKey('MINH_MAN', 5)]: 1,
+    [getPuppetKey('NHANH_NHEN', 6)]: 2,
+    [getPuppetKey('BEN_BI', 6)]: 1,
+    [getPuppetKey('ALL', 6)]: 2,
+    [getPuppetKey('ALL', 9)]: 2,
+    [getPuppetKey('ALL', 10)]: 2,
+  };
+
   const freeSkins = HERO_SKINS.filter((s) => s.unlockDiamonds === 0).map((s) => s.id);
   const initialAfkTime = Date.now() - 60 * 60 * 1000;
 
   return {
-    version: 3,
+    version: 4,
     captainName: 'Thuyền Trưởng Mũ Rơm',
+    captainLevel: 35,
+    vipLevel: 6,
+    heroBagCapacity: 150,
     soundEnabled: true,
+    musicEnabled: true,
     adminUnlocked: false,
     resources: {
-      beli: 650_000,
-      diamonds: 12_000,
-      heroExp: 320_000,
-      breakStones: 500,
-      beerMugs: 25,
-      luffySandals: 15,
-      normalTickets: 15,
-      friendHearts: 100,
-      wheelCoins: 15,
-      treasureStones: 80,
-      hakiStones: 80,
-      shipStones: 90,
-      pirateSouls: 600,
-      arenaCoins: 300,
-      guildCoins: 500,
-      universalShards: 100,
+      beli: 850_000,
+      diamonds: 15_000,
+      heroExp: 450_000,
+      breakStones: 650,
+      beerMugs: 30,
+      luffySandals: 20,
+      normalTickets: 25,
+      friendHearts: 160,
+      wheelCoins: 20,
+      treasureStones: 120,
+      hakiStones: 100,
+      shipStones: 120,
+      pirateSouls: 1200,
+      arenaCoins: 500,
+      guildCoins: 800,
+      mazeCoins: 600,
+      greatPirateCoins: 400,
+      universalShards: 150,
+      l1Chests: 2,
+      l2Chests: 1,
       l3Chests: 3,
-      soulRefineStones: 120,
+      soulRefineStones: 180,
     },
+    puppets: starterPuppets,
+    ownedTreasures: ['mu_mihawk', 'nhan_hoa_robin'],
     shards: {
-      luffy_snakeman: 40,
-      sanji_germa: 30,
+      luffy_snakeman: 50,
+      sanji_germa: 35,
+      coby_marine: 30,
+      mihawk: 20,
     },
     duplicates: {
-      brook: 2,
-      god_usopp: 1,
+      tan_binh_hai_quan: 3,
+      thuy_thu_hai_tac: 2,
+      alvida_iron: 2,
+      coby_marine: 3,
     },
     ownedHeroes,
     devilFruits: starterFruits,
@@ -261,6 +421,17 @@ export function createInitialSaveState(): GameSaveState {
     customGiftcodes: [],
     claimedGiftcodes: [],
     claimedQuests: [],
+    claimedAchievements: [],
+    lobbyEvents: {
+      claimedServer7Days: [],
+      claimedLogin7Days: [],
+      claimedMonthlyDays: [],
+      cakeWishSelectedReward: 'PUPPET_6',
+      cakeWishClaimedDate: '',
+    },
+    mails: createInitialMails(),
+    dispatchQuests: generateDispatchBountyQuests(),
+    chatHistory: createInitialChatHistory(),
     equipment: starterGear,
     formation: [
       'jinbe_wano',
@@ -273,12 +444,12 @@ export function createInitialSaveState(): GameSaveState {
     ships: {
       unlockedLevels: {
         going_merry: 1,
-        thousand_sunny: 0,
+        thousand_sunny: 1,
         moby_dick: 0,
         red_force: 0,
         oro_jackson: 0,
       },
-      activeShipId: 'going_merry',
+      activeShipId: 'thousand_sunny',
     },
     guildTech: {
       KIEM_SI: { hpLv: 1, atkLv: 1, spdLv: 0 },
@@ -354,14 +525,20 @@ export function validateAndNormalizeSave(parsed: Partial<GameSaveState>): GameSa
   const normalizedOwned: Record<string, OwnedHero> = {};
   for (const [id, oh] of Object.entries(parsed.ownedHeroes)) {
     if (!heroMap[id] || !oh) continue;
+    const def = makeDefaultOwnedHero(id, oh.level ?? 1, oh.stars);
     normalizedOwned[id] = {
-      ...makeDefaultOwnedHero(id, oh.level ?? 1, oh.stars ?? 1),
+      ...def,
       ...oh,
       soulRefineLevel: oh.soulRefineLevel ?? 0,
+      voidImprint: oh.voidImprint ?? makeDefaultVoidImprint(),
+      talentBook: oh.talentBook ?? makeDefaultTalentBook(),
+      equippedTreasureId: oh.equippedTreasureId ?? null,
       equippedSkinId: oh.equippedSkinId ?? null,
+      locked: Boolean(oh.locked),
+      favorite: Boolean(oh.favorite),
       spentSoulRefineStones: oh.spentSoulRefineStones ?? 0,
       eTalents: oh.eTalents ?? {},
-      haki: oh.haki ?? makeDefaultOwnedHero(id).haki,
+      haki: oh.haki ?? def.haki,
     };
   }
 
@@ -395,14 +572,22 @@ export function validateAndNormalizeSave(parsed: Partial<GameSaveState>): GameSa
       : fallback.balancedPvp.selectedTeam;
 
   return {
-    version: 3,
+    version: 4,
     captainName: typeof parsed.captainName === 'string' ? parsed.captainName : fallback.captainName,
+    captainLevel: parsed.captainLevel ?? fallback.captainLevel,
+    vipLevel: parsed.vipLevel ?? fallback.vipLevel,
+    heroBagCapacity: parsed.heroBagCapacity ?? fallback.heroBagCapacity,
     soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+    musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
     adminUnlocked: Boolean(parsed.adminUnlocked),
     resources: {
       ...fallback.resources,
       ...parsed.resources,
     },
+    puppets: parsed.puppets ? { ...fallback.puppets, ...parsed.puppets } : fallback.puppets,
+    ownedTreasures: Array.isArray(parsed.ownedTreasures)
+      ? parsed.ownedTreasures
+      : fallback.ownedTreasures,
     shards: parsed.shards ?? {},
     duplicates: parsed.duplicates ?? {},
     ownedHeroes: normalizedOwned,
@@ -424,6 +609,22 @@ export function validateAndNormalizeSave(parsed: Partial<GameSaveState>): GameSa
     customGiftcodes: Array.isArray(parsed.customGiftcodes) ? parsed.customGiftcodes : [],
     claimedGiftcodes: Array.isArray(parsed.claimedGiftcodes) ? parsed.claimedGiftcodes : [],
     claimedQuests: Array.isArray(parsed.claimedQuests) ? parsed.claimedQuests : [],
+    claimedAchievements: Array.isArray(parsed.claimedAchievements)
+      ? parsed.claimedAchievements
+      : [],
+    lobbyEvents: {
+      ...fallback.lobbyEvents,
+      ...(parsed.lobbyEvents ?? {}),
+    },
+    mails: Array.isArray(parsed.mails) ? parsed.mails : fallback.mails,
+    dispatchQuests:
+      Array.isArray(parsed.dispatchQuests) && parsed.dispatchQuests.length > 0
+        ? parsed.dispatchQuests
+        : fallback.dispatchQuests,
+    chatHistory:
+      Array.isArray(parsed.chatHistory) && parsed.chatHistory.length > 0
+        ? parsed.chatHistory
+        : fallback.chatHistory,
     equipment: Array.isArray(parsed.equipment) ? parsed.equipment : fallback.equipment,
     formation,
     ships: {
@@ -465,7 +666,7 @@ export function validateAndNormalizeSave(parsed: Partial<GameSaveState>): GameSa
   };
 }
 
-// ==================== 4-GATE TAVERN GACHA ENGINE (77+ HEROES: S -> SP) ====================
+// ==================== 4-GATE TAVERN GACHA ENGINE (1★–5★: C -> SP) ====================
 
 export type GachaGateType = 'NORMAL' | 'ADVANCED' | 'FACTION' | 'FRIENDSHIP';
 
@@ -477,9 +678,6 @@ export interface GachaPullItem {
   triggeredPity: boolean;
 }
 
-/**
- * Dynamically pulls from ALL 77 built-in heroes (52 Base + 25 Expansion SP/UR/SS+) + Custom Heroes!
- */
 export function rollTavernGacha(
   gate: GachaGateType,
   advPity: number,
@@ -514,10 +712,14 @@ export function rollTavernGacha(
         nextAdv = 0;
       } else if (r < 24.0) {
         chosenRarity = 'SS+';
-      } else if (r < 62.0) {
+      } else if (r < 54.0) {
         chosenRarity = 'SS';
-      } else {
+      } else if (r < 78.0) {
         chosenRarity = 'S';
+      } else if (r < 92.0) {
+        chosenRarity = 'A';
+      } else {
+        chosenRarity = 'B';
       }
     }
   } else if (gate === 'FACTION') {
@@ -541,28 +743,35 @@ export function rollTavernGacha(
       } else if (r < (isVipFaction ? 7.0 : 3.5)) {
         chosenRarity = 'UR';
         nextFac = 0;
-      } else if (r < 24.0) {
+      } else if (r < 22.0) {
         chosenRarity = 'SSS';
         nextFac = 0;
-      } else if (r < 34.0) {
+      } else if (r < 32.0) {
         chosenRarity = 'SS+';
-      } else if (r < 74.0) {
+      } else if (r < 68.0) {
         chosenRarity = 'SS';
-      } else {
+      } else if (r < 88.0) {
         chosenRarity = 'S';
+      } else {
+        chosenRarity = 'A';
       }
     }
   } else if (gate === 'FRIENDSHIP') {
     const r = Math.random() * 100;
-    if (r < 1.2) chosenRarity = 'UR';
-    else if (r < 8.0) chosenRarity = 'SSS';
-    else if (r < 44.0) chosenRarity = 'SS';
-    else chosenRarity = 'S';
+    if (r < 2.5) chosenRarity = 'SSS';
+    else if (r < 16.0) chosenRarity = 'SS';
+    else if (r < 36.0) chosenRarity = 'S';
+    else if (r < 65.0) chosenRarity = 'A';
+    else if (r < 86.0) chosenRarity = 'B';
+    else chosenRarity = 'C';
   } else {
+    // Chiêu mộ Thường: chuẩn game gốc rơi tướng 1★–4★ (C/B/A) & may mắn ra 5★ (S/SS)!
     const r = Math.random() * 100;
-    if (r < 3.0) chosenRarity = 'SSS';
-    else if (r < 32.0) chosenRarity = 'SS';
-    else chosenRarity = 'S';
+    if (r < 3.0) chosenRarity = 'SS';
+    else if (r < 12.0) chosenRarity = 'S';
+    else if (r < 34.0) chosenRarity = 'A';
+    else if (r < 64.0) chosenRarity = 'B';
+    else chosenRarity = 'C';
   }
 
   let candidates = allHeroes.filter((h) => {
@@ -573,7 +782,6 @@ export function rollTavernGacha(
   });
 
   if (candidates.length === 0) {
-    // Try nearby rarity in same faction first
     const factionPool = allHeroes.filter((h) =>
       gate === 'FACTION' && selectedFaction ? h.faction === selectedFaction : true
     );
@@ -583,18 +791,7 @@ export function rollTavernGacha(
     candidates = highPool.length > 0 ? highPool : factionPool;
   }
 
-  let picked = candidates[Math.floor(Math.random() * candidates.length)] ?? allHeroes[0];
-  if (gate !== 'FACTION' && (picked.faction === 'THONG_MINH' || picked.faction === 'MINH_MAN')) {
-    if (picked.rarity !== 'SP' && Math.random() < 0.3) {
-      const normalFactionPool = candidates.filter(
-        (h) => h.faction !== 'THONG_MINH' && h.faction !== 'MINH_MAN'
-      );
-      if (normalFactionPool.length > 0) {
-        picked = normalFactionPool[Math.floor(Math.random() * normalFactionPool.length)];
-      }
-    }
-  }
-
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? allHeroes[0];
   const isNew = !ownedMap[picked.id];
   const shardsConverted = isNew ? 0 : RARITY_META[picked.rarity].shardDuplicate;
 
@@ -617,6 +814,9 @@ export function createForgedEquipment(rarity: Rarity, slot?: EquipSlot): Equipme
 
   const namesBySlot: Record<EquipSlot, Record<Rarity, string>> = {
     WEAPON: {
+      C: 'Đao Sắt Tân Binh',
+      B: 'Đao Thủy Thủ Đông Hải',
+      A: 'Trường Đao Tinh Anh',
       S: 'Đao Hải Quân Tinh Luyện',
       SS: 'Danh Kiếm Đại Khoái Đao',
       'SS+': 'Quang Kiếm Công Nghệ Egghead',
@@ -625,6 +825,9 @@ export function createForgedEquipment(rarity: Rarity, slot?: EquipSlot): Equipme
       SP: 'Thần Khí Ragnir & Mother Flame',
     },
     CLOAK: {
+      C: 'Áo Vải Thuyền Viên',
+      B: 'Áo Thủy Thủ Tân Binh',
+      A: 'Giáp Hải Quân Tinh Anh',
       S: 'Áo Choàng Thủy Thủ',
       SS: 'Chiến Bào Thất Vũ Hải',
       'SS+': 'Giáp Phản Lực Frontier Dome',
@@ -633,6 +836,9 @@ export function createForgedEquipment(rarity: Rarity, slot?: EquipSlot): Equipme
       SP: 'Thánh Bào Ngai Vàng Hư Không',
     },
     RING: {
+      C: 'Nhẫn Đồng Biển Đông',
+      B: 'Nhẫn Bạc Hải Trình',
+      A: 'Nhẫn San Hô Tinh Anh',
       S: 'Nhẫn La Bàn Grand Line',
       SS: 'Nhẫn Hải Lâu Thạch Tinh Khiết',
       'SS+': 'Ấn Nhẫn Seraphim Lunaria',
@@ -641,6 +847,9 @@ export function createForgedEquipment(rarity: Rarity, slot?: EquipSlot): Equipme
       SP: 'Nút Thắt Bá Vương Joy Boy',
     },
     BOOTS: {
+      C: 'Giày Vải Boong Tàu',
+      B: 'Ủng Da Thủy Thủ',
+      A: 'Giày Đạp Sóng Tinh Anh',
       S: 'Ủng Chiến Lướt Sóng',
       SS: 'Giày Nguyệt Bộ CP0',
       'SS+': 'Giày Đệm Quang Tử Egghead',

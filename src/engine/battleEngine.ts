@@ -79,7 +79,14 @@ export function buildAllyBattleUnits(
       heroClass: tpl.heroClass,
       level: owned.level,
       stars: owned.stars,
-      soulRefineLevel: owned.soulRefineLevel ?? 0,
+      soulRefineLevel: Math.max(
+        owned.soulRefineLevel ?? 0,
+        (owned.voidImprint?.coreVLevel ?? 0) >= 4
+          ? 5
+          : (owned.voidImprint?.coreVLevel ?? 0) >= 2
+            ? 3
+            : (owned.voidImprint?.coreVLevel ?? 0)
+      ),
       skinId: owned.equippedSkinId ?? null,
       eTalents: owned.eTalents ?? {},
       maxHp: computed.hp,

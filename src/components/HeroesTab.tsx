@@ -1,19 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ArrowUpCircle,
+  ArrowLeft,
+  ArrowUpDown,
   BookOpen,
   Eye,
   Flame,
   Gem,
   Gift,
+  Heart,
   Lock,
   Palette,
-  Recycle,
-  RotateCcw,
+  Plus,
   Shield,
   Sparkles,
   Star,
   Swords,
+  Unlock,
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
@@ -22,8 +24,22 @@ import {
   DEVIL_FRUIT_MAP,
   getDevilFruitEnhanceCost,
 } from '../data/devilFruits';
-import { CLASS_META, FACTION_META, getAllHeroes, getHeroMap, RARITY_META } from '../data/heroes';
-import { getSkinsForHero, SKIN_MAP } from '../data/skins';
+import { CLASS_META, FACTION_META, getAllHeroes, getHeroMap } from '../data/heroes';
+import { PET_MAP, PET_TEMPLATES } from '../data/pets';
+import { getSkinsForHero } from '../data/skins';
+import {
+  ALL_PUPPET_FACTIONS,
+  getPuppetKey,
+  getTotalTenStarPuppets,
+  getUsablePuppetCount,
+  makeDefaultTalentBook,
+  makeDefaultVoidImprint,
+  NAMED_TREASURE_MAP,
+  NAMED_TREASURES,
+  PUPPET_STAR_TIERS,
+  TALENT_BOOK_META,
+  VOID_CORE_V_DESCRIPTIONS,
+} from '../data/treasuresAndPuppets';
 import { E_TALENT_TREE, VFX_PRESET_META } from '../engine/skillBuilder';
 import {
   computeHeroStats,
@@ -34,62 +50,116 @@ import {
   getEquipmentStats,
   getLevelUpCost,
   getMaxLevelForAscension,
-  getSoulRefineCost,
   getStarUpCost,
   getTreasureUpgradeCost,
   HAKI_TYPE_META,
 } from '../engine/stats';
-import type { EquipSlot, FactionType, GameSaveState } from '../types/game';
-import { FactionIcon, PirateAvatar, PirateSprite2D, RarityBadge, StarDisplay } from './PirateAvatar';
+import type {
+  EquipSlot,
+  FactionType,
+  GameSaveState,
+  NamedTreasureId,
+  PetId,
+  TalentBookBranch,
+} from '../types/game';
+import {
+  FactionIcon,
+  PetAvatarSvg,
+  PirateAvatar,
+  PirateSprite2D,
+  RarityBadge,
+  StarDisplay,
+  ToySoldierPuppetCard,
+} from './PirateAvatar';
 
-interface HeroesTabProps {
+export interface HeroesTabProps {
   save: GameSaveState;
+  initialInspectHeroId?: string | null;
+  onClearInitialInspect?: () => void;
+  onBackToLobby: () => void;
+  onExpandBagCapacity: () => void;
+  onToggleHeroLock: (heroId: string) => void;
+  onToggleHeroFavorite: (heroId: string) => void;
   onLevelUpHero: (heroId: string, times: number) => void;
   onAscendHero: (heroId: string) => void;
-  onStarUpHero: (heroId: string) => void;
+  onStarUpHero: (heroId: string, usePuppet?: boolean) => void;
+  onConvertHeroFactionRandom: (heroId: string) => void;
   onSelectETalent: (heroId: string, tier: 1 | 2 | 3 | 4 | 5, optionIdx: 0 | 1 | 2) => void;
+  onUpdateTalentBook: (
+    heroId: string,
+    action:
+      | { kind: 'BRANCH'; branch: TalentBookBranch }
+      | { kind: 'PAGE1_NODE'; nodeIdx: 0 | 1 | 2 }
+      | { kind: 'PAGE2_SKILL'; skillIdx: 0 | 1 | 2 }
+      | { kind: 'PAGE2_UPGRADE' }
+  ) => void;
+  onUpgradeVoidImprintNode: (
+    heroId: string,
+    node: 'atkNode' | 'defNode' | 'powerNode' | 'windNode' | 'coreV'
+  ) => void;
   onUpgradeTreasure: (heroId: string) => void;
+  onEquipNamedTreasure: (heroId: string, treasureId: NamedTreasureId | null) => void;
   onUnlockOrRefineHaki: (heroId: string) => void;
   onQuickEquipHero: (heroId: string) => void;
   onUnequipAllHero: (heroId: string) => void;
   onEnhanceEquipment: (equipUid: string) => void;
-  onRebirthHero: (heroId: string) => void;
-  onDecomposeDuplicates: (heroId: string) => void;
-  // V3 Expansion callbacks
   onOpenL3Chest: (chosenHeroId: string) => void;
-  onSoulRefineHero: (heroId: string) => void;
   onEquipDevilFruit: (heroId: string, fruitUid: string | null) => void;
   onEnhanceDevilFruit: (fruitUid: string) => void;
   onRollNewDevilFruit: () => void;
   onUnlockOrEquipSkin: (heroId: string, skinId: string | null) => void;
+  onSelectActivePet: (petId: PetId) => void;
 }
+
+type HeroDetailRightTab = 'INFO' | 'EQUIP' | 'AWAKEN' | 'VOID_IMPRINT' | 'SKIN';
 
 export const HeroesTab: React.FC<HeroesTabProps> = ({
   save,
+  initialInspectHeroId,
+  onClearInitialInspect,
+  onBackToLobby,
+  onExpandBagCapacity,
+  onToggleHeroLock,
+  onToggleHeroFavorite,
   onLevelUpHero,
   onAscendHero,
   onStarUpHero,
+  onConvertHeroFactionRandom,
   onSelectETalent,
+  onUpdateTalentBook,
+  onUpgradeVoidImprintNode,
   onUpgradeTreasure,
+  onEquipNamedTreasure,
   onUnlockOrRefineHaki,
   onQuickEquipHero,
   onUnequipAllHero,
   onEnhanceEquipment,
-  onRebirthHero,
-  onDecomposeDuplicates,
   onOpenL3Chest,
-  onSoulRefineHero,
   onEquipDevilFruit,
   onEnhanceDevilFruit,
   onRollNewDevilFruit,
   onUnlockOrEquipSkin,
+  onSelectActivePet,
 }) => {
-  const [viewMode, setViewMode] = useState<'OWNED' | 'CODEX' | 'L3_CHEST' | 'ALTAR'>('OWNED');
+  const [viewMode, setViewMode] = useState<'OWNED' | 'CODEX' | 'PUPPET_CODEX' | 'L3_CHEST'>('OWNED');
   const [factionFilter, setFactionFilter] = useState<FactionType | 'ALL'>('ALL');
-  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
-  const [confirmRebirth, setConfirmRebirth] = useState(false);
-  const [showSoulRefineDrawer, setShowSoulRefineDrawer] = useState(false);
+  const [sortBy, setSortBy] = useState<'POWER' | 'LEVEL' | 'STARS'>('POWER');
+  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(initialInspectHeroId ?? null);
+  const [detailTab, setDetailTab] = useState<HeroDetailRightTab>('INFO');
+  const [selectedSkillIdx, setSelectedSkillIdx] = useState<number>(1);
+  const [showTalentBook, setShowTalentBook] = useState(false);
+  const [showPetQuickModal, setShowPetQuickModal] = useState(false);
+  const [showMaterialPicker, setShowMaterialPicker] = useState(false);
+  const [usePuppetForAwaken, setUsePuppetForAwaken] = useState(true);
   const [showFruitPicker, setShowFruitPicker] = useState(false);
+
+  useEffect(() => {
+    if (initialInspectHeroId) {
+      setSelectedHeroId(initialInspectHeroId);
+      setDetailTab('INFO');
+      onClearInitialInspect?.();
+    }
+  }, [initialInspectHeroId, onClearInitialInspect]);
 
   const allHeroes = getAllHeroes(save.customHeroes);
   const heroMap = getHeroMap(save.customHeroes);
@@ -101,136 +171,85 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
       if (!tpl) return false;
       return factionFilter === 'ALL' ? true : tpl.faction === factionFilter;
     })
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      if (a.favorite && !b.favorite) return -1;
+      if (!a.favorite && b.favorite) return 1;
+      if (sortBy === 'LEVEL') return b.level - a.level;
+      if (sortBy === 'STARS') return b.stars - a.stars;
+      return (
         computeHeroStats(b, save.equipment, save.customHeroes, undefined, save.guildTech, save.devilFruits).power -
         computeHeroStats(a, save.equipment, save.customHeroes, undefined, save.guildTech, save.devilFruits).power
-    );
+      );
+    });
 
   const codexList = allHeroes.filter((t) =>
-    factionFilter === 'ALL' ? true : t.faction === factionFilter
-  );
-
-  const l3FilteredList = expansionL3Heroes.filter((t) =>
     factionFilter === 'ALL' ? true : t.faction === factionFilter
   );
 
   const selectedOwned = selectedHeroId ? save.ownedHeroes[selectedHeroId] : undefined;
   const selectedTpl = selectedHeroId ? heroMap[selectedHeroId] : undefined;
 
+  // ==================== HERO DETAIL SCREEN (PARCHMENT 2-HALF + 5 VERTICAL RIGHT TABS) ====================
   const renderHeroDetailModal = () => {
     if (!selectedTpl) return null;
 
-    // Read-only Codex Preview (Fullscreen Landscape 16:9 2-Column)
+    // Read-only Codex Preview if not yet owned
     if (!selectedOwned) {
       return (
-        <div className="fixed inset-0 z-50 bg-ocean-950/98 flex flex-col pt-safe pb-safe px-safe">
-          <div className="px-3 py-1.5 bg-ocean-900 border-b border-amber-500/25 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <RarityBadge rarity={selectedTpl.rarity} />
-              <span className="text-xs font-black text-white truncate">{selectedTpl.name}</span>
-              <span className="text-[10px] text-amber-300 font-bold truncate">
-                • {selectedTpl.epithet}
-              </span>
-            </div>
-            <button
-              onClick={() => setSelectedHeroId(null)}
-              className="p-1.5 rounded-lg bg-ocean-800 text-slate-200 hover:bg-ocean-700"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 min-h-0 grid grid-cols-12 gap-3 p-3 overflow-hidden">
-            {/* Left Column: Hero Identity & Base Stats */}
-            <div className="col-span-5 pirate-scroll space-y-2.5 pr-1">
-              <div className="rounded-2xl wood-panel border border-amber-500/35 p-3 flex items-center gap-3">
-                <PirateAvatar heroId={selectedTpl.id} size={74} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] text-amber-300 font-bold truncate">
-                    {selectedTpl.epithet}
-                  </div>
-                  <div className="text-sm font-black text-white truncate">{selectedTpl.name}</div>
-                  <div className="text-[11px] text-slate-300 mt-1 flex items-center gap-1.5 flex-wrap">
-                    <FactionIcon faction={selectedTpl.faction} size={14} />
-                    <span>Hệ {FACTION_META[selectedTpl.faction].name}</span>
-                    <span>•</span>
-                    <span>{CLASS_META[selectedTpl.heroClass].name}</span>
-                  </div>
-                  <div className="mt-1.5 inline-block px-2 py-0.5 rounded bg-slate-800 text-[10px] text-amber-200 font-bold">
-                    Mảnh hiện có: {save.shards[selectedTpl.id] ?? 0}
-                  </div>
-                </div>
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 px-safe pt-safe pb-safe">
+          <div className="w-full h-full max-w-[850px] max-h-[405px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+            <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RarityBadge rarity={selectedTpl.rarity} />
+                <span className="text-xs font-black text-amber-200">{selectedTpl.name}</span>
+                <span className="text-[10px] text-amber-100/80">• {selectedTpl.epithet}</span>
               </div>
-
-              {selectedTpl.isExpansionL3 && save.resources.l3Chests > 0 && (
-                <button
-                  onClick={() => onOpenL3Chest(selectedTpl.id)}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 via-red-600 to-amber-500 text-white text-xs font-black shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5"
-                >
-                  <Gift className="w-4 h-4" />
-                  <span>
-                    DÙNG 1 RƯƠNG L3 TRIỆU TẬP NGAY (Còn {save.resources.l3Chests})
-                  </span>
-                </button>
-              )}
-
-              <div className="rounded-xl ocean-panel border border-slate-700/70 p-2.5 grid grid-cols-5 gap-1 text-center">
-                <div>
-                  <div className="text-[9px] text-slate-400">HP Gốc</div>
-                  <div className="text-xs font-black text-emerald-300">{selectedTpl.baseStats.hp}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] text-slate-400">ATK Gốc</div>
-                  <div className="text-xs font-black text-red-300">{selectedTpl.baseStats.atk}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] text-slate-400">DEF Gốc</div>
-                  <div className="text-xs font-black text-sky-300">{selectedTpl.baseStats.def}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] text-slate-400">SPD</div>
-                  <div className="text-xs font-black text-amber-300">{selectedTpl.baseStats.spd}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] text-slate-400">CRIT</div>
-                  <div className="text-xs font-black text-amber-200">{selectedTpl.baseStats.crit}%</div>
-                </div>
-              </div>
+              <button
+                onClick={() => setSelectedHeroId(null)}
+                className="p-1 rounded bg-red-700 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Right Column: 4 Modular Skills */}
-            <div className="col-span-7 pirate-scroll pr-1">
-              <div className="rounded-xl ocean-panel border border-slate-700/70 p-3 space-y-2">
-                <div className="text-xs font-black text-amber-300 uppercase">
-                  Bộ 4 Kỹ Năng Nguyên Tác (Modular Skill Builder)
+            <div className="flex-1 min-h-0 htht-parchment p-3 grid grid-cols-12 gap-3 overflow-hidden">
+              <div className="col-span-5 rounded-xl htht-parchment-card p-3 flex flex-col items-center justify-between text-center">
+                <div className="flex items-center gap-1.5 text-xs font-black text-wood-900">
+                  <FactionIcon faction={selectedTpl.faction} size={16} />
+                  <span>Hệ {FACTION_META[selectedTpl.faction].name}</span>
+                  <span>•</span>
+                  <span>{CLASS_META[selectedTpl.heroClass].name}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {selectedTpl.skills.map((sk, idx) => (
-                    <div
-                      key={sk.id}
-                      className={`p-2.5 rounded-xl border ${
-                        idx === 1
-                          ? 'bg-amber-950/35 border-amber-500/45'
-                          : 'bg-ocean-950/80 border-slate-800'
-                      }`}
+                <PirateSprite2D heroId={selectedTpl.id} width={88} height={116} />
+                <div className="w-full space-y-1.5">
+                  <StarDisplay stars={selectedTpl.initialStars ?? 5} />
+                  {selectedTpl.isExpansionL3 && save.resources.l3Chests > 0 && (
+                    <button
+                      onClick={() => onOpenL3Chest(selectedTpl.id)}
+                      className="w-full py-1.5 rounded-xl htht-btn-orange text-[10px]"
                     >
-                      <div className="flex items-center justify-between text-[11px] font-black gap-1">
-                        <span className={idx === 1 ? 'text-amber-300' : 'text-white'}>
-                          [{idx === 0 ? 'Thường' : idx === 1 ? 'Nộ 100' : `Bị Động ${idx - 1}`}] {sk.name}
-                        </span>
-                        {idx <= 1 && (
-                          <span className="text-[9px] text-sky-300 font-semibold shrink-0">
-                            {VFX_PRESET_META[sk.vfx].label}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-300 mt-1 leading-snug">
-                        {sk.description}
-                      </div>
-                    </div>
-                  ))}
+                      🎁 Dùng 1 Rương L3 Chiêu Mộ Ngay (Còn {save.resources.l3Chests})
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              <div className="col-span-7 pirate-scroll space-y-2 pr-1">
+                <div className="rounded-xl htht-parchment-card p-2 grid grid-cols-5 gap-1 text-center text-[10px] font-black">
+                  <div>HP: <span className="text-emerald-800">{selectedTpl.baseStats.hp}</span></div>
+                  <div>Công: <span className="text-red-800">{selectedTpl.baseStats.atk}</span></div>
+                  <div>Thủ: <span className="text-blue-800">{selectedTpl.baseStats.def}</span></div>
+                  <div>Tốc: <span className="text-amber-800">{selectedTpl.baseStats.spd}</span></div>
+                  <div>Bạo: <span className="text-purple-800">{selectedTpl.baseStats.crit}%</span></div>
+                </div>
+                {selectedTpl.skills.map((sk, idx) => (
+                  <div key={sk.id} className="rounded-xl htht-parchment-card p-2">
+                    <div className="text-[11px] font-black text-wood-900">
+                      [{idx === 0 ? 'Đánh Thường' : idx === 1 ? 'Tuyệt Kỹ Nộ 100' : `Bị Động ${idx - 1}`}] {sk.name}
+                    </div>
+                    <div className="text-[10px] text-wood-700 mt-0.5">{sk.description}</div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -238,7 +257,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
       );
     }
 
-    // Owned Hero Deep Upgrade View (Fullscreen Landscape 16:9 2-Column Split)
+    // Owned Hero Full 5-Tab Authentic Parchment Detail Screen
     const stats = computeHeroStats(
       selectedOwned,
       save.equipment,
@@ -253,796 +272,1032 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
     const ascCost = getAscensionCost(selectedOwned.ascension + 1);
     const starCost = getStarUpCost(selectedOwned.stars);
     const trCost = getTreasureUpgradeCost(selectedOwned.treasureStars);
-    const soulLv = selectedOwned.soulRefineLevel ?? 0;
-    const soulCost = getSoulRefineCost(soulLv);
 
-    const equippedFruit = save.devilFruits.find(
-      (f) => f.equippedHeroId === selectedOwned.heroId
-    );
+    const equippedFruit = save.devilFruits.find((f) => f.equippedHeroId === selectedOwned.heroId);
     const equippedFruitTpl = equippedFruit ? DEVIL_FRUIT_MAP[equippedFruit.templateId] : null;
     const equippedFruitBonuses = equippedFruit ? computeDevilFruitBonuses(equippedFruit) : null;
     const fruitEnhCost = equippedFruit ? getDevilFruitEnhanceCost(equippedFruit.level) : null;
 
     const heroSkins = getSkinsForHero(selectedOwned.heroId);
-    const activeSkin = selectedOwned.equippedSkinId
-      ? SKIN_MAP[selectedOwned.equippedSkinId]
-      : undefined;
-
     const heroShards = save.shards[selectedOwned.heroId] ?? 0;
     const totalShards = heroShards + save.resources.universalShards;
+    const usablePuppets = getUsablePuppetCount(
+      save.puppets,
+      selectedTpl.faction,
+      starCost.puppetStarReq
+    );
+    const total10StarPuppets = getTotalTenStarPuppets(save.puppets);
+
+    const vi = selectedOwned.voidImprint ?? makeDefaultVoidImprint();
+    const tb = selectedOwned.talentBook ?? makeDefaultTalentBook();
     const eTier = Math.max(0, selectedOwned.stars - 10);
-    const slots: EquipSlot[] = ['WEAPON', 'CLOAK', 'RING', 'BOOTS'];
+    const slots: EquipSlot[] = ['WEAPON', 'CLOAK', 'BOOTS', 'RING'];
+    const inspectedSkill = selectedTpl.skills[selectedSkillIdx] ?? selectedTpl.skills[1];
 
     return (
-      <div className="fixed inset-0 z-50 bg-ocean-950 flex flex-col pt-safe pb-safe px-safe">
-        {/* Compact Landscape Header */}
-        <div className="px-3 py-1.5 bg-ocean-900 border-b border-amber-500/25 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <RarityBadge rarity={selectedTpl.rarity} />
-            <span className="text-xs font-black text-white truncate">{selectedTpl.name}</span>
-            <span className="text-xs font-bold text-amber-300 shrink-0">
-              +{selectedOwned.ascension}
-            </span>
-            {soulLv > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-fuchsia-600 text-white text-[9px] font-black shrink-0">
-                Hồn Cấp {soulLv}/5
-              </span>
-            )}
-            <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-black shrink-0">
-              LC: {stats.power.toLocaleString('vi-VN')}
-            </span>
+      <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-1.5 px-safe pt-safe pb-safe">
+        <div className="w-full h-full max-w-[890px] max-h-[415px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="px-3 py-1 bg-gradient-to-r from-[#5a3216] via-[#784520] to-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <RarityBadge rarity={selectedTpl.rarity} />
+              <span className="text-xs font-black text-amber-200 truncate">{selectedTpl.name}</span>
+              <StarDisplay stars={selectedOwned.stars} compact />
+              {vi.coreVLevel > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-fuchsia-700 text-white text-[9px] font-black">
+                  Ấn Ký V{vi.coreVLevel}
+                </span>
+              )}
+            </div>
+            <button
+              id="btn-close-hero-detail"
+              onClick={() => {
+                setSelectedHeroId(null);
+                setShowTalentBook(false);
+                setShowPetQuickModal(false);
+                setShowMaterialPicker(false);
+              }}
+              className="p-1 rounded-lg bg-red-700 border border-amber-300 text-white active:scale-95"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            id="btn-close-hero-detail"
-            onClick={() => {
-              setSelectedHeroId(null);
-              setConfirmRebirth(false);
-              setShowSoulRefineDrawer(false);
-              setShowFruitPicker(false);
-            }}
-            className="p-1.5 rounded-lg bg-ocean-800 text-slate-200 hover:bg-ocean-700"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* 2-Column Landscape Content */}
-        <div className="relative flex-1 min-h-0 grid grid-cols-12 gap-2.5 p-2.5 overflow-hidden">
-          {/* LEFT COLUMN (5 cols): Summary, Stats, Level/Ascend, Star/E1-E5, Rebirth */}
-          <div className="col-span-5 pirate-scroll space-y-2 pr-1 pb-6">
-            {/* Hero Summary Banner */}
-            <div className="rounded-xl wood-panel border border-amber-500/40 p-2.5 flex items-center gap-2.5">
-              <PirateAvatar
-                heroId={selectedOwned.heroId}
-                skinId={selectedOwned.equippedSkinId}
-                size={64}
-              />
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-bold text-amber-300 truncate">
-                  {selectedTpl.epithet}
-                </div>
-                <div className="text-sm font-black text-white truncate">{selectedTpl.name}</div>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <StarDisplay stars={selectedOwned.stars} />
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[10px] text-slate-300">
-                  <span className="flex items-center gap-1">
-                    <FactionIcon faction={selectedTpl.faction} size={13} />
-                    <span>{FACTION_META[selectedTpl.faction].short}</span>
-                    <span>•</span>
-                    <span>{CLASS_META[selectedTpl.heroClass].short}</span>
-                  </span>
-                  <span className="font-bold text-slate-200">
-                    Lv.<strong className="text-amber-300">{selectedOwned.level}</strong>/{levelCap}
-                  </span>
-                </div>
-              </div>
-            </div>
+          {/* Main 2-Half Parchment Body + 5 Vertical Tabs on Right Edge */}
+          <div className="flex-1 min-h-0 flex p-2 gap-2 overflow-hidden">
+            {/* ==================== LEFT HALF: LARGE 3D CHIBI MANNEQUIN + THIÊN PHÚ + PET + KHÓA/YÊU THÍCH ==================== */}
+            <div className="w-[38%] shrink-0 rounded-xl htht-parchment relative p-2.5 flex flex-col justify-between overflow-hidden">
+              {/* Top Row on Left Half: Thiên Phú (Top-Left) & Khóa + Yêu Thích (Top-Right) */}
+              <div className="flex items-center justify-between z-10">
+                <button
+                  id="btn-hero-open-talent-book"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setShowTalentBook(true);
+                  }}
+                  className="px-2.5 py-1 rounded-xl htht-btn-gold text-[10px] flex items-center gap-1 shadow"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-red-900" />
+                  <span>Thiên phú</span>
+                </button>
 
-            {/* Stats Grid */}
-            <div className="rounded-xl ocean-panel border border-slate-700/70 p-2 grid grid-cols-5 gap-1 text-center">
-              <div>
-                <div className="text-[8px] text-slate-400">HP</div>
-                <div className="text-[10px] font-black text-emerald-300">
-                  {stats.hp.toLocaleString('vi-VN')}
-                </div>
-              </div>
-              <div>
-                <div className="text-[8px] text-slate-400">ATK</div>
-                <div className="text-[10px] font-black text-red-300">
-                  {stats.atk.toLocaleString('vi-VN')}
-                </div>
-              </div>
-              <div>
-                <div className="text-[8px] text-slate-400">DEF</div>
-                <div className="text-[10px] font-black text-sky-300">
-                  {stats.def.toLocaleString('vi-VN')}
-                </div>
-              </div>
-              <div>
-                <div className="text-[8px] text-slate-400">SPD</div>
-                <div className="text-[10px] font-black text-amber-300">{stats.spd}</div>
-              </div>
-              <div>
-                <div className="text-[8px] text-slate-400">CRIT/Giảm</div>
-                <div className="text-[10px] font-black text-amber-200">
-                  {stats.crit}%/{stats.dmgRedPct}%
-                </div>
-              </div>
-            </div>
-
-            {/* Level Up & Ascension */}
-            <div className="rounded-xl ocean-panel border border-amber-500/30 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-amber-300 uppercase flex items-center gap-1">
-                  <ArrowUpCircle className="w-3.5 h-3.5" />
-                  {atCap ? 'Đột Phá Bậc Hải Tặc' : 'Tăng Cấp Tướng'}
-                </span>
-                <span className="text-[9px] text-slate-300">
-                  EXP: <strong className="text-emerald-300">{save.resources.heroExp.toLocaleString('vi-VN')}</strong>
-                </span>
-              </div>
-
-              {!atCap ? (
-                <>
-                  <div className="flex justify-between text-[10px] text-slate-300">
-                    <span>Chi phí:</span>
-                    <span>
-                      <strong className="text-amber-300">{lvCost.beli.toLocaleString('vi-VN')} Beli</strong> +{' '}
-                      <strong className="text-emerald-300">{lvCost.exp.toLocaleString('vi-VN')} EXP</strong>
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      id="btn-hero-lv1"
-                      onClick={() => onLevelUpHero(selectedOwned.heroId, 1)}
-                      disabled={
-                        save.resources.beli < lvCost.beli || save.resources.heroExp < lvCost.exp
-                      }
-                      className="py-1.5 rounded-lg bg-amber-500 disabled:opacity-40 text-slate-950 text-[11px] font-black active:scale-95 transition"
-                    >
-                      Tăng +1 Cấp
-                    </button>
-                    <button
-                      id="btn-hero-lv5"
-                      onClick={() => onLevelUpHero(selectedOwned.heroId, 5)}
-                      disabled={
-                        save.resources.beli < lvCost.beli || save.resources.heroExp < lvCost.exp
-                      }
-                      className="py-1.5 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-[11px] font-black active:scale-95 transition"
-                    >
-                      Tăng Nhanh +5
-                    </button>
-                  </div>
-                </>
-              ) : selectedOwned.ascension < 6 ? (
-                <>
-                  <div className="text-[10px] text-slate-300 flex justify-between">
-                    <span>Lên Bậc +{selectedOwned.ascension + 1}:</span>
-                    <span>
-                      <strong className="text-amber-300">{ascCost.beli.toLocaleString('vi-VN')} Beli</strong> +{' '}
-                      <strong className="text-red-300">
-                        {ascCost.stones} Đá ĐP ({save.resources.breakStones})
-                      </strong>
-                    </span>
-                  </div>
+                <div className="flex items-center gap-1">
                   <button
-                    id="btn-hero-ascend"
-                    onClick={() => onAscendHero(selectedOwned.heroId)}
-                    disabled={
-                      save.resources.beli < ascCost.beli ||
-                      save.resources.breakStones < ascCost.stones
-                    }
-                    className="w-full py-2 rounded-lg bg-gradient-to-r from-red-500 to-amber-500 disabled:opacity-40 text-white text-[11px] font-black active:scale-95 transition"
+                    onClick={() => onToggleHeroLock(selectedOwned.heroId)}
+                    title="Khóa tướng"
+                    className={`p-1.5 rounded-lg border ${
+                      selectedOwned.locked
+                        ? 'bg-amber-400 border-amber-800 text-red-950'
+                        : 'bg-white/80 border-amber-600/50 text-wood-700'
+                    }`}
                   >
-                    Đột Phá Bậc +{selectedOwned.ascension + 1}
+                    {selectedOwned.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                   </button>
-                </>
-              ) : (
-                <div className="text-[11px] font-bold text-amber-300 text-center">
-                  Đã Đạt Giới Hạn Cấp Tối Đa (Lv.250)!
-                </div>
-              )}
-            </div>
-
-            {/* Star Evolution (1★ -> 10★ -> E1..E5) */}
-            <div className="rounded-xl wood-panel border border-amber-400/45 p-2.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-amber-300 uppercase flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 text-amber-400" />
-                  Tiến Hóa ({formatStarLabel(selectedOwned.stars)} / E5)
-                </span>
-                <span className="text-[9px] text-slate-300">
-                  Mảnh: <strong className="text-amber-300">{heroShards}</strong> (+{save.resources.universalShards})
-                </span>
-              </div>
-
-              {selectedOwned.stars < 15 ? (
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="text-[10px] text-slate-300">
-                    Cần <strong className="text-amber-300">{starCost.shards} Mảnh</strong> +{' '}
-                    <strong className="text-amber-300">{starCost.beli.toLocaleString('vi-VN')} Beli</strong>
-                    {starCost.breakStones > 0 && (
-                      <>
-                        {' + '}
-                        <strong className="text-red-300">{starCost.breakStones} ĐP</strong>
-                      </>
-                    )}
-                  </div>
                   <button
-                    id="btn-hero-starup"
-                    onClick={() => onStarUpHero(selectedOwned.heroId)}
-                    disabled={
-                      totalShards < starCost.shards ||
-                      save.resources.beli < starCost.beli ||
-                      save.resources.breakStones < starCost.breakStones
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-red-500 disabled:opacity-40 text-white text-[10px] font-black active:scale-95 transition shrink-0"
+                    onClick={() => onToggleHeroFavorite(selectedOwned.heroId)}
+                    title="Yêu thích"
+                    className={`p-1.5 rounded-lg border ${
+                      selectedOwned.favorite
+                        ? 'bg-rose-500 border-rose-800 text-white'
+                        : 'bg-white/80 border-amber-600/50 text-wood-700'
+                    }`}
                   >
-                    Lên {formatStarLabel(selectedOwned.stars + 1)}
+                    <Heart className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              ) : (
-                <div className="text-[11px] font-black text-amber-300">
-                  Đã Thức Tỉnh Tối Thượng E5 (15 Sao)!
-                </div>
-              )}
+              </div>
 
-              {/* E1 - E5 Talent Selector */}
-              <div className="pt-1.5 border-t border-amber-500/20 space-y-1.5">
-                <div className="text-[10px] font-black text-amber-200">
-                  Thiên Phú E1 – E5 (Chọn 1 trong 3 mỗi bậc):
+              {/* Center Pedestal & Enlarged Standing 3D Chibi Mannequin */}
+              <div className="relative flex-1 flex flex-col items-center justify-center">
+                <div
+                  style={{ backgroundColor: FACTION_META[selectedTpl.faction].color }}
+                  className="absolute w-32 h-32 rounded-full opacity-20 blur-md"
+                />
+                <div className="animate-breathe z-10">
+                  <PirateSprite2D
+                    heroId={selectedOwned.heroId}
+                    skinId={selectedOwned.equippedSkinId}
+                    width={106}
+                    height={140}
+                  />
                 </div>
-                {([1, 2, 3, 4, 5] as const).map((tier) => {
-                  const unlocked = eTier >= tier;
-                  const chosen = (selectedOwned.eTalents?.[tier] ?? 0) as 0 | 1 | 2;
-                  const choices = E_TALENT_TREE[tier];
+                <div className="w-32 h-5 -mt-2 rounded-full bg-amber-900/25 border border-amber-700/40" />
+              </div>
 
-                  return (
-                    <div
-                      key={tier}
-                      className={`rounded-lg p-1.5 border ${
-                        unlocked
-                          ? 'bg-ocean-950/85 border-amber-400/40'
-                          : 'bg-ocean-950/40 border-slate-800 opacity-55'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[9px] font-black mb-1 gap-1">
-                        <span className="text-amber-300 shrink-0">E{tier}</span>
-                        <span className="text-slate-400 truncate">
-                          {unlocked ? choices[chosen].description : `Mở khi đạt E${tier}`}
-                        </span>
+              {/* Bottom Row on Left Half: Pet Button (Bottom-Left) + Faction/Class Badge */}
+              <div className="flex items-center justify-between z-10">
+                <button
+                  onClick={() => setShowPetQuickModal(true)}
+                  className="px-2.5 py-1 rounded-xl htht-wood-frame text-amber-100 text-[10px] font-black flex items-center gap-1 active:scale-95"
+                >
+                  <span>🐴 Pet:</span>
+                  <span className="text-amber-300">
+                    {save.pets.activePetId ? PET_MAP[save.pets.activePetId].name.split(' (')[0] : 'Chọn'}
+                  </span>
+                </button>
+
+                <div className="px-2 py-0.5 rounded-lg bg-amber-900/15 border border-amber-700/35 flex items-center gap-1 text-[10px] font-black text-wood-900">
+                  <FactionIcon faction={selectedTpl.faction} size={13} />
+                  <span>{CLASS_META[selectedTpl.heroClass].name}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* ==================== RIGHT HALF: CONTENT OF THE 5 TABS ==================== */}
+            <div className="flex-1 min-w-0 rounded-xl htht-parchment p-2.5 pirate-scroll flex flex-col justify-between">
+              {/* TAB 1: THÔNG TIN */}
+              {detailTab === 'INFO' && (
+                <div className="space-y-2">
+                  {/* Combat Power & Level Row */}
+                  <div className="rounded-xl htht-parchment-card p-2 flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-wood-700">Lực chiến hiện tại</div>
+                      <div className="text-base font-black text-red-800">
+                        ⚔ {stats.power.toLocaleString('vi-VN')}
                       </div>
-                      <div className="grid grid-cols-3 gap-1">
-                        {choices.map((c) => (
-                          <button
-                            key={c.optionIndex}
-                            disabled={!unlocked}
-                            onClick={() => {
-                              soundEngine.playClick();
-                              onSelectETalent(selectedOwned.heroId, tier, c.optionIndex);
-                            }}
-                            className={`py-1 px-1 rounded text-[8px] font-bold truncate border transition ${
-                              unlocked && chosen === c.optionIndex
-                                ? 'bg-amber-500 text-slate-950 border-amber-200 font-black'
-                                : 'bg-ocean-900 text-slate-300 border-slate-700'
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs font-black text-wood-900">
+                        LV <span className="text-amber-800">{selectedOwned.level}</span>/{levelCap}
+                      </div>
+                      <div className="text-[9px] font-bold text-emerald-800">
+                        Đá EXP: {save.resources.heroExp.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Dòng PHẨM (6 Ô Đột Phá) + Nút Tăng Cấp / x10 / Đột Phá */}
+                  <div className="rounded-xl htht-parchment-card p-2 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] font-black text-wood-900 mr-1">Phẩm:</span>
+                        {[1, 2, 3, 4, 5, 6].map((orb) => (
+                          <span
+                            key={orb}
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center text-[8px] font-black ${
+                              selectedOwned.ascension >= orb
+                                ? 'bg-gradient-to-b from-amber-300 to-orange-600 border-red-900 text-white shadow'
+                                : 'bg-amber-950/15 border-amber-700/40 text-transparent'
                             }`}
                           >
-                            {c.name}
-                          </button>
+                            ★
+                          </span>
                         ))}
                       </div>
+
+                      {!atCap ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            id="btn-hero-lv1"
+                            disabled={
+                              save.resources.beli < lvCost.beli || save.resources.heroExp < lvCost.exp
+                            }
+                            onClick={() => onLevelUpHero(selectedOwned.heroId, 1)}
+                            className="px-2.5 py-1 rounded-lg htht-btn-green disabled:opacity-40 text-[10px]"
+                          >
+                            Tăng cấp
+                          </button>
+                          <button
+                            id="btn-hero-lv10"
+                            disabled={
+                              save.resources.beli < lvCost.beli || save.resources.heroExp < lvCost.exp
+                            }
+                            onClick={() => onLevelUpHero(selectedOwned.heroId, 10)}
+                            className="px-2.5 py-1 rounded-lg htht-btn-gold disabled:opacity-40 text-[10px]"
+                          >
+                            Tăng x10
+                          </button>
+                        </div>
+                      ) : selectedOwned.ascension < 6 ? (
+                        <button
+                          id="btn-hero-ascend"
+                          disabled={
+                            save.resources.beli < ascCost.beli ||
+                            save.resources.breakStones < ascCost.stones
+                          }
+                          onClick={() => onAscendHero(selectedOwned.heroId)}
+                          className="px-3 py-1 rounded-lg htht-btn-orange disabled:opacity-40 text-[10px]"
+                        >
+                          Đột Phá ({ascCost.stones} Đá ĐP)
+                        </button>
+                      ) : (
+                        <span className="text-[10px] font-black text-emerald-800">Max Lv.250</span>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 100% Rebirth */}
-            {(selectedOwned.level > 1 ||
-              selectedOwned.ascension > 0 ||
-              selectedOwned.treasureStars > 0 ||
-              soulLv > 0) && (
-              <div className="rounded-xl bg-ocean-900 border border-amber-500/25 p-2.5 space-y-1.5">
-                <div className="text-[11px] font-black text-amber-300 flex items-center gap-1">
-                  <RotateCcw className="w-3.5 h-3.5" /> Đảo Tái Sinh Hoàn Trả 100%
-                </div>
-                {!confirmRebirth ? (
-                  <button
-                    id="btn-hero-rebirth"
-                    onClick={() => setConfirmRebirth(true)}
-                    className="w-full py-1.5 rounded-lg bg-ocean-800 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
-                  >
-                    Tái Sinh (Hoàn 100% Beli, EXP, Đá ĐP, Bảo Vật, Đá LH)
-                  </button>
-                ) : (
-                  <div className="flex gap-1.5">
-                    <button
-                      id="btn-hero-rebirth-confirm"
-                      onClick={() => {
-                        onRebirthHero(selectedOwned.heroId);
-                        setConfirmRebirth(false);
-                      }}
-                      className="flex-1 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-black"
-                    >
-                      Xác Nhận Hoàn Trả 100%
-                    </button>
-                    <button
-                      onClick={() => setConfirmRebirth(false)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold"
-                    >
-                      Hủy
-                    </button>
                   </div>
-                )}
-              </div>
-            )}
-          </div>
 
-          {/* RIGHT COLUMN (7 cols): Devil Fruit +20, Skins, Treasure/Haki, 4 Equipments, 4 Skills */}
-          <div className="col-span-7 pirate-scroll space-y-2 pr-1 pb-14">
-            {/* DEVIL FRUIT SLOT (+1 -> +20 & TRÁI NGỦ CON MẮT) */}
-            <div className="rounded-xl wood-panel border border-fuchsia-400/50 p-2.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-fuchsia-300 uppercase flex items-center gap-1">
-                  <Eye className="w-3.5 h-3.5 text-fuchsia-400" /> Ô Trái Ác Quỷ (+1 → +20)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    id="btn-toggle-fruit-picker"
-                    onClick={() => setShowFruitPicker((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-fuchsia-600 text-white text-[10px] font-black active:scale-95"
-                  >
-                    {equippedFruit ? 'Đổi Trái' : `Gắn Trái (${save.devilFruits.length})`}
-                  </button>
-                  {equippedFruit && (
-                    <button
-                      onClick={() => onEquipDevilFruit(selectedOwned.heroId, null)}
-                      className="px-2 py-1 rounded-lg bg-ocean-800 text-slate-300 text-[10px] font-bold"
-                    >
-                      Tháo
-                    </button>
-                  )}
-                </div>
-              </div>
+                  {/* 4 Chỉ Số Chính (Công, Máu, Thủ, Tốc độ) */}
+                  <div className="rounded-xl htht-parchment-card p-2 grid grid-cols-4 gap-1.5 text-center">
+                    <div>
+                      <div className="text-[9px] font-bold text-wood-600">Công</div>
+                      <div className="text-xs font-black text-red-800">
+                        {stats.atk.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold text-wood-600">Máu</div>
+                      <div className="text-xs font-black text-emerald-800">
+                        {stats.hp.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold text-wood-600">Thủ</div>
+                      <div className="text-xs font-black text-blue-800">
+                        {stats.def.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold text-wood-600">Tốc độ</div>
+                      <div className="text-xs font-black text-amber-800">{stats.spd}</div>
+                    </div>
+                  </div>
 
-              {equippedFruit && equippedFruitTpl && equippedFruitBonuses ? (
-                <div className="rounded-xl bg-ocean-950/90 border border-fuchsia-400/40 p-2 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="text-lg">{equippedFruitTpl.iconEmoji}</span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-black text-white flex items-center gap-1.5">
-                        <RarityBadge rarity={equippedFruitTpl.rarity} />
-                        <span className="truncate">{equippedFruitTpl.name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black">
-                          +{equippedFruit.level}/20
+                  {/* 4 Ô Kỹ Năng Tròn Ở Đáy */}
+                  <div className="rounded-xl htht-parchment-card p-2 space-y-1.5">
+                    <div className="flex items-center justify-around">
+                      {selectedTpl.skills.map((sk, idx) => {
+                        const isSel = selectedSkillIdx === idx;
+                        const unlocked = selectedOwned.ascension >= (sk.unlockAscension ?? 0);
+                        return (
+                          <button
+                            key={sk.id}
+                            onClick={() => setSelectedSkillIdx(idx)}
+                            className={`relative w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition ${
+                              isSel
+                                ? 'bg-gradient-to-b from-amber-300 to-orange-500 border-red-800 scale-105 shadow'
+                                : unlocked
+                                  ? 'bg-[#4e2b13] border-[#d9a441] text-amber-200'
+                                  : 'bg-slate-400 border-slate-600 opacity-60'
+                            }`}
+                          >
+                            <Swords className={`w-4 h-4 ${isSel ? 'text-red-950' : 'text-amber-200'}`} />
+                            <span
+                              className={`text-[8px] font-black leading-none mt-0.5 ${
+                                isSel ? 'text-red-950' : 'text-amber-100'
+                              }`}
+                            >
+                              {idx === 0 ? 'Đánh' : idx === 1 ? 'Nộ' : `BĐ ${idx - 1}`}
+                            </span>
+                            {vi.coreVLevel >= idx + 1 && (
+                              <span className="absolute -top-1 -right-1 px-1 rounded-full bg-fuchsia-600 text-white text-[7px] font-black">
+                                V{idx + 1}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="rounded-lg bg-amber-50/90 border border-amber-500/60 p-1.5 text-[10px]">
+                      <div className="font-black text-red-900 flex items-center justify-between">
+                        <span>{inspectedSkill.name}</span>
+                        <span className="text-[9px] text-amber-800">
+                          {VFX_PRESET_META[inspectedSkill.vfx].label}
                         </span>
                       </div>
-                      <div className="text-[10px] text-emerald-300 font-bold mt-0.5">
-                        +{equippedFruitBonuses.hpPct}% HP • +{equippedFruitBonuses.atkPct}% ATK • +
-                        {equippedFruitBonuses.spd} SPD
-                        {equippedFruitBonuses.sleepChancePct > 0 &&
-                          ` • ${equippedFruitBonuses.sleepChancePct}% Ngủ/Choáng đầu lượt!`}
+                      <div className="text-wood-800 leading-snug mt-0.5">
+                        {inspectedSkill.description}
                       </div>
                     </div>
                   </div>
-
-                  {equippedFruit.level < 20 && fruitEnhCost && (
-                    <button
-                      onClick={() => onEnhanceDevilFruit(equippedFruit.uid)}
-                      disabled={
-                        save.resources.beli < fruitEnhCost.beli ||
-                        save.resources.hakiStones < fruitEnhCost.hakiStones
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-fuchsia-600 to-amber-500 disabled:opacity-40 text-white text-[10px] font-black active:scale-95 transition shrink-0"
-                    >
-                      +{equippedFruit.level + 1} ({fruitEnhCost.hakiStones} Đá Haki)
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="text-[10px] text-slate-300 bg-ocean-950/70 rounded-lg p-2 border border-slate-800">
-                  Chưa gắn Trái Ác Quỷ. Nhập Giftcode <strong className="text-amber-300">BKTD2511</strong> nhận ngay <strong className="text-fuchsia-300">Trái Ngủ (+10)</strong> hoặc bấm Gắn Trái!
                 </div>
               )}
 
-              {showFruitPicker && (
-                <div className="rounded-xl bg-ocean-950 p-2 border border-fuchsia-500/40 space-y-1.5">
+              {/* TAB 2: TRANG BỊ (4 Ô TRANG BỊ + BẢO VẬT + TRÁI ÁC QUỶ / HAKI) */}
+              {detailTab === 'EQUIP' && (
+                <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-amber-300 uppercase">
-                      Kho Trái Ác Quỷ ({save.devilFruits.length})
+                    <span className="text-[11px] font-black text-wood-900 flex items-center gap-1">
+                      <Shield className="w-3.5 h-3.5 text-amber-700" /> 4 Trang Bị • Bảo Vật • Trái Ác Quỷ
                     </span>
-                    <button
-                      onClick={onRollNewDevilFruit}
-                      className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black"
-                    >
-                      + Tầm Bảo Trái (800 KC)
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        id="btn-quick-equip"
+                        onClick={() => onQuickEquipHero(selectedOwned.heroId)}
+                        className="px-2.5 py-1 rounded-lg htht-btn-green text-[10px]"
+                      >
+                        Trang bị nhanh
+                      </button>
+                      <button
+                        onClick={() => onUnequipAllHero(selectedOwned.heroId)}
+                        className="px-2 py-1 rounded-lg htht-btn-gold text-[10px]"
+                      >
+                        Gỡ trang bị
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
-                    {save.devilFruits.map((df) => {
-                      const dfTpl = DEVIL_FRUIT_MAP[df.templateId];
-                      const dfBonus = computeDevilFruitBonuses(df);
-                      const holderName = df.equippedHeroId
-                        ? heroMap[df.equippedHeroId]?.name
-                        : null;
+
+                  {/* 4 Gear Slots */}
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {slots.map((slot) => {
+                      const eq = save.equipment.find(
+                        (e) => e.equippedHeroId === selectedOwned.heroId && e.slot === slot
+                      );
+                      const eqSt = eq ? getEquipmentStats(eq) : null;
+                      const enhCost = eq ? getEquipEnhanceCost(eq.enhanceLevel, eq.rarity) : 0;
                       return (
                         <div
-                          key={df.uid}
-                          className="rounded-lg bg-ocean-900 border border-slate-700 p-1.5 flex items-center justify-between gap-1.5"
+                          key={slot}
+                          className="rounded-xl htht-parchment-card p-1.5 flex flex-col justify-between text-center"
                         >
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-black text-white flex items-center gap-1">
-                              <span>{dfTpl.iconEmoji}</span>
-                              <RarityBadge rarity={dfTpl.rarity} />
-                              <span className="truncate">
-                                {dfTpl.name} (+{df.level})
-                              </span>
+                          <div>
+                            <div className="flex items-center justify-between text-[8px] font-black text-wood-700">
+                              <span>{EQUIP_SLOT_META[slot].short}</span>
+                              {eq && <RarityBadge rarity={eq.rarity} />}
                             </div>
-                            <div className="text-[8px] text-emerald-300 truncate">
-                              +{dfBonus.hpPct}%HP +{dfBonus.atkPct}%ATK +{dfBonus.spd}SPD
-                              {holderName ? ` [${holderName}]` : ''}
-                            </div>
+                            {eq ? (
+                              <>
+                                <div className="text-[9px] font-black text-wood-900 truncate mt-0.5">
+                                  {eq.name} +{eq.enhanceLevel}
+                                </div>
+                                <div className="text-[8px] text-emerald-800 font-bold truncate">
+                                  {eqSt?.atk ? `+${eqSt.atk}C ` : ''}
+                                  {eqSt?.hp ? `+${eqSt.hp}M ` : ''}
+                                  {eqSt?.spd ? `+${eqSt.spd}T` : ''}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="py-2 text-[9px] text-wood-500">Trống</div>
+                            )}
                           </div>
-                          <button
-                            onClick={() => {
-                              onEquipDevilFruit(selectedOwned.heroId, df.uid);
-                              setShowFruitPicker(false);
-                            }}
-                            className="px-2 py-1 rounded bg-fuchsia-500 text-white text-[9px] font-black shrink-0"
-                          >
-                            Gắn
-                          </button>
+                          {eq && eq.enhanceLevel < 15 && (
+                            <button
+                              disabled={save.resources.beli < enhCost}
+                              onClick={() => onEnhanceEquipment(eq.uid)}
+                              className="mt-1 py-0.5 rounded htht-btn-gold disabled:opacity-40 text-[8px]"
+                            >
+                              +1 ({(enhCost / 1000).toFixed(0)}K)
+                            </button>
+                          )}
                         </div>
                       );
                     })}
                   </div>
-                </div>
-              )}
-            </div>
 
-            {/* SKIN SYSTEM */}
-            <div className="rounded-xl ocean-panel border border-cyan-400/40 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-cyan-300 uppercase flex items-center gap-1">
-                  <Palette className="w-3.5 h-3.5" /> Skin Đổi Ngoại Hình & Hoạt Cảnh Nộ
-                </span>
-                {activeSkin && (
-                  <button
-                    onClick={() => onUnlockOrEquipSkin(selectedOwned.heroId, null)}
-                    className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px] font-bold"
-                  >
-                    Về Mặc Định
-                  </button>
-                )}
-              </div>
-
-              {heroSkins.length === 0 ? (
-                <div className="text-[10px] text-slate-400">
-                  Đang dùng ngoại hình 2.5D nguyên bản. (Nami, Robin, Hiyori, Perona, Hancock, Băng Mũ Rơm Egghead, Imu, Emeth có Skin đặc biệt!)
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-1.5">
-                  {heroSkins.map((sk) => {
-                    const isUnlocked =
-                      sk.unlockDiamonds === 0 || save.unlockedSkins.includes(sk.id);
-                    const isEquipped = selectedOwned.equippedSkinId === sk.id;
-                    return (
-                      <div
-                        key={sk.id}
-                        className={`rounded-xl p-2 border flex items-center justify-between gap-2 ${
-                          isEquipped
-                            ? 'bg-cyan-950/60 border-cyan-300'
-                            : 'bg-ocean-950/85 border-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-9 h-12 rounded-lg bg-ocean-900 border border-cyan-400/30 flex items-center justify-center shrink-0">
-                            <PirateSprite2D
-                              heroId={selectedOwned.heroId}
-                              skinId={sk.id}
-                              width={32}
-                              height={42}
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-black text-white truncate">{sk.name}</div>
-                            <div className="text-[9px] text-emerald-300 font-bold">
-                              +{sk.bonusHpPct}%HP +{sk.bonusAtkPct}%ATK +{sk.bonusSpd}SPD
-                            </div>
-                            <div className="text-[8px] text-amber-200 truncate">
-                              VFX: {VFX_PRESET_META[sk.vfxOverride].label}
-                            </div>
-                          </div>
-                        </div>
-
+                  {/* Ô 5: Bảo Vật Kinh Điển (Mũ Mihawk, Nhẫn Hoa, Chân Sanji, Áo Râu Trắng, Vành Đai Nika) */}
+                  <div className="rounded-xl htht-parchment-card p-2 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-wood-900 flex items-center gap-1">
+                        <Gem className="w-3.5 h-3.5 text-amber-700" /> Ô Bảo Vật ({selectedOwned.treasureStars}★/10★)
+                      </span>
+                      {selectedOwned.treasureStars < 10 && (
                         <button
-                          onClick={() => onUnlockOrEquipSkin(selectedOwned.heroId, sk.id)}
-                          className={`px-2 py-1 rounded-lg text-[9px] font-black shrink-0 ${
-                            isEquipped
-                              ? 'bg-emerald-500 text-slate-950'
-                              : isUnlocked
-                                ? 'bg-cyan-400 text-slate-950'
-                                : 'bg-amber-500 text-slate-950'
-                          }`}
+                          disabled={
+                            save.resources.beli < trCost.beli ||
+                            save.resources.treasureStones < trCost.treasureStones
+                          }
+                          onClick={() => onUpgradeTreasure(selectedOwned.heroId)}
+                          className="px-2 py-0.5 rounded htht-btn-gold disabled:opacity-40 text-[9px]"
                         >
-                          {isEquipped
-                            ? 'Đang Mặc'
-                            : isUnlocked
-                              ? 'Trang Bị'
-                              : `${sk.unlockDiamonds} KC`}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Treasure, Haki & 4 Equipment Slots */}
-            <div className="grid grid-cols-12 gap-2">
-              <div className="col-span-6 rounded-xl ocean-panel border border-amber-400/35 p-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-[11px] font-black text-amber-300">
-                    <Gem className="w-3.5 h-3.5" /> Bảo Vật ({selectedOwned.treasureStars}★/10★)
-                  </div>
-                  <div className="text-[9px] text-emerald-300 mt-0.5 truncate">
-                    {selectedOwned.treasureStars > 0
-                      ? `+${(selectedOwned.treasureStars * 3.5).toFixed(1)}% HP/ATK`
-                      : 'Chưa kích hoạt'}
-                    {' • '}Đá BV: {save.resources.treasureStones}
-                  </div>
-                </div>
-                {selectedOwned.treasureStars < 10 && (
-                  <button
-                    onClick={() => onUpgradeTreasure(selectedOwned.heroId)}
-                    disabled={
-                      save.resources.beli < trCost.beli ||
-                      save.resources.treasureStones < trCost.treasureStones
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-amber-500 disabled:opacity-40 text-slate-950 text-[9px] font-black shrink-0"
-                  >
-                    Nâng ({trCost.treasureStones})
-                  </button>
-                )}
-              </div>
-
-              <div className="col-span-6 rounded-xl ocean-panel border border-red-400/40 p-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-[11px] font-black text-red-300">
-                    <Flame className="w-3.5 h-3.5" /> Đá Haki
-                    {selectedOwned.haki.unlocked && (
-                      <RarityBadge rarity={selectedOwned.haki.rarity} />
-                    )}
-                  </div>
-                  <div className="text-[9px] text-emerald-300 mt-0.5 truncate">
-                    {selectedOwned.haki.unlocked
-                      ? `${HAKI_TYPE_META[selectedOwned.haki.type].name}: +${selectedOwned.haki.atkPct}%ATK +${selectedOwned.haki.hpPct}%HP`
-                      : `Khai mở Tam Sắc (${save.resources.hakiStones} Đá)`}
-                  </div>
-                </div>
-                <button
-                  onClick={() => onUnlockOrRefineHaki(selectedOwned.heroId)}
-                  disabled={save.resources.hakiStones < 15 || save.resources.beli < 20000}
-                  className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-amber-500 disabled:opacity-40 text-white text-[9px] font-black shrink-0"
-                >
-                  {selectedOwned.haki.unlocked ? 'Tẩy (15)' : 'Mở (15)'}
-                </button>
-              </div>
-            </div>
-
-            {/* 4 Equipment Slots (Horizontal 4-Column Widescreen) */}
-            <div className="rounded-xl wood-panel border border-amber-500/35 p-2.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-amber-300 uppercase flex items-center gap-1">
-                  <Shield className="w-3.5 h-3.5" /> 4 Ô Trang Bị Hải Tặc
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    id="btn-quick-equip"
-                    onClick={() => onQuickEquipHero(selectedOwned.heroId)}
-                    className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-black active:scale-95 transition"
-                  >
-                    Trang Bị Nhanh
-                  </button>
-                  <button
-                    onClick={() => onUnequipAllHero(selectedOwned.heroId)}
-                    className="px-2 py-1 rounded-lg bg-ocean-800 text-slate-200 text-[10px] font-bold active:scale-95 transition"
-                  >
-                    Tháo Hết
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-1.5">
-                {slots.map((slot) => {
-                  const equipped = save.equipment.find(
-                    (e) => e.equippedHeroId === selectedOwned.heroId && e.slot === slot
-                  );
-                  const eqStats = equipped ? getEquipmentStats(equipped) : null;
-                  const enhCost = equipped
-                    ? getEquipEnhanceCost(equipped.enhanceLevel, equipped.rarity)
-                    : 0;
-
-                  return (
-                    <div
-                      key={slot}
-                      className="rounded-lg bg-ocean-950/85 border border-slate-700/80 p-1.5 flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] font-bold text-slate-400">
-                            {EQUIP_SLOT_META[slot].short}
-                          </span>
-                          {equipped && <RarityBadge rarity={equipped.rarity} />}
-                        </div>
-                        {equipped ? (
-                          <>
-                            <div className="text-[10px] font-bold text-white mt-0.5 truncate">
-                              {equipped.name}{' '}
-                              <span className="text-amber-300">+{equipped.enhanceLevel}</span>
-                            </div>
-                            <div className="text-[8px] text-emerald-300 mt-0.5 truncate">
-                              {eqStats?.atk ? `+${eqStats.atk}ATK ` : ''}
-                              {eqStats?.hp ? `+${eqStats.hp}HP ` : ''}
-                              {eqStats?.def ? `+${eqStats.def}DEF ` : ''}
-                              {eqStats?.spd ? `+${eqStats.spd}SPD` : ''}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-[9px] text-slate-500 py-1">Trống</div>
-                        )}
-                      </div>
-
-                      {equipped && equipped.enhanceLevel < 15 && (
-                        <button
-                          onClick={() => onEnhanceEquipment(equipped.uid)}
-                          disabled={save.resources.beli < enhCost}
-                          className="mt-1 w-full py-0.5 rounded bg-ocean-800 disabled:opacity-40 border border-amber-400/40 text-amber-200 text-[8px] font-bold"
-                        >
-                          +1 ({enhCost.toLocaleString('vi-VN')})
+                          Nâng Sao BV ({trCost.treasureStones} Đá BV)
                         </button>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {NAMED_TREASURES.filter((t) => save.ownedTreasures.includes(t.id)).map((tr) => {
+                        const active = selectedOwned.equippedTreasureId === tr.id;
+                        return (
+                          <button
+                            key={tr.id}
+                            onClick={() =>
+                              onEquipNamedTreasure(selectedOwned.heroId, active ? null : tr.id)
+                            }
+                            className={`px-2 py-1 rounded-lg text-[9px] font-black border flex items-center gap-1 ${
+                              active
+                                ? 'bg-amber-300 border-red-800 text-red-950'
+                                : 'bg-white/80 border-amber-500 text-wood-800'
+                            }`}
+                          >
+                            <span>{tr.iconEmoji}</span>
+                            <span>{tr.name}</span>
+                          </button>
+                        );
+                      })}
+                      {selectedOwned.equippedTreasureId && (
+                        <div className="w-full text-[9px] text-emerald-800 font-bold">
+                          ✔ {NAMED_TREASURE_MAP[selectedOwned.equippedTreasureId].desc}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
-            {/* 4 Modular Skills (2x2 Grid) */}
-            <div className="rounded-xl ocean-panel border border-slate-700/70 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <div className="text-[11px] font-black text-amber-300 uppercase flex items-center gap-1">
-                  <Swords className="w-3.5 h-3.5" /> Bộ 4 Kỹ Năng Chiến Đấu
-                </div>
-                {soulLv > 0 && (
-                  <span className="text-[10px] font-black text-fuchsia-300">
-                    Luyện Hồn Lv.{soulLv} (+{soulLv * 10}% Hệ Số)
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {selectedTpl.skills.map((sk, idx) => {
-                  const reqAsc = sk.unlockAscension ?? 0;
-                  const unlocked = selectedOwned.ascension >= reqAsc;
-                  return (
-                    <div
-                      key={sk.id}
-                      className={`p-2 rounded-lg border ${
-                        idx === 1
-                          ? 'bg-amber-950/35 border-amber-500/40'
-                          : unlocked
-                            ? 'bg-ocean-950/80 border-slate-800'
-                            : 'bg-ocean-950/40 border-slate-800 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[11px] font-bold gap-1">
-                        <span className={`truncate ${idx === 1 ? 'text-amber-300' : 'text-white'}`}>
-                          {idx === 1 && <Sparkles className="w-3 h-3 inline mr-1" />}
-                          {sk.name}
+                  {/* Ô 6: Trái Ác Quỷ (+1 -> +20) & Đá Haki */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="rounded-xl htht-parchment-card p-2 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black text-purple-900 flex items-center gap-1">
+                          <Eye className="w-3 h-3" /> Trái Ác Quỷ
                         </span>
-                        {reqAsc > 0 && (
-                          <span className="text-[8px] text-amber-300 flex items-center gap-0.5 shrink-0">
-                            {!unlocked && <Lock className="w-2.5 h-2.5" />}
-                            {unlocked ? 'Đã Mở' : `+${reqAsc}`}
-                          </span>
-                        )}
+                        <button
+                          id="btn-toggle-fruit-picker"
+                          onClick={() => setShowFruitPicker((v) => !v)}
+                          className="px-2 py-0.5 rounded htht-btn-orange text-[9px]"
+                        >
+                          {equippedFruit ? 'Đổi' : `Gắn (${save.devilFruits.length})`}
+                        </button>
                       </div>
-                      <div className="text-[10px] text-slate-300 mt-0.5 leading-snug">
-                        {sk.description}
+                      {equippedFruit && equippedFruitTpl && equippedFruitBonuses ? (
+                        <div className="text-[9px] font-bold text-emerald-900">
+                          <div>
+                            {equippedFruitTpl.iconEmoji} {equippedFruitTpl.name} (+{equippedFruit.level}/20)
+                          </div>
+                          {equippedFruit.level < 20 && fruitEnhCost && (
+                            <button
+                              disabled={
+                                save.resources.beli < fruitEnhCost.beli ||
+                                save.resources.hakiStones < fruitEnhCost.hakiStones
+                              }
+                              onClick={() => onEnhanceDevilFruit(equippedFruit.uid)}
+                              className="mt-1 w-full py-0.5 rounded htht-btn-gold disabled:opacity-40 text-[8px]"
+                            >
+                              Cường Hóa +{equippedFruit.level + 1} ({fruitEnhCost.hakiStones} Đá Haki)
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[9px] text-wood-600">Chưa gắn Trái Ác Quỷ</div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl htht-parchment-card p-2 flex flex-col justify-between">
+                      <div>
+                        <div className="text-[10px] font-black text-red-900 flex items-center gap-1">
+                          <Flame className="w-3 h-3" /> Đá Haki ({save.resources.hakiStones})
+                        </div>
+                        <div className="text-[9px] font-bold text-emerald-800 mt-0.5">
+                          {selectedOwned.haki.unlocked
+                            ? `${HAKI_TYPE_META[selectedOwned.haki.type].name}: +${selectedOwned.haki.atkPct}%C +${selectedOwned.haki.hpPct}%M`
+                            : 'Chưa khai mở Tam Sắc Haki'}
+                        </div>
+                      </div>
+                      <button
+                        disabled={save.resources.hakiStones < 15 || save.resources.beli < 20000}
+                        onClick={() => onUnlockOrRefineHaki(selectedOwned.heroId)}
+                        className="mt-1 py-0.5 rounded htht-btn-orange disabled:opacity-40 text-[9px]"
+                      >
+                        {selectedOwned.haki.unlocked ? 'Tẩy Luyện (15 Đá)' : 'Khai Mở (15 Đá)'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showFruitPicker && (
+                    <div className="rounded-xl bg-amber-50 border-2 border-purple-500 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-black">
+                        <span>Chọn Trái Ác Quỷ</span>
+                        <button
+                          onClick={onRollNewDevilFruit}
+                          className="px-2 py-0.5 rounded htht-btn-gold text-[9px]"
+                        >
+                          + Tầm Bảo (800 KC)
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {save.devilFruits.map((df) => {
+                          const dfTpl = DEVIL_FRUIT_MAP[df.templateId];
+                          return (
+                            <button
+                              key={df.uid}
+                              onClick={() => {
+                                onEquipDevilFruit(selectedOwned.heroId, df.uid);
+                                setShowFruitPicker(false);
+                              }}
+                              className="p-1.5 rounded-lg htht-parchment-card flex items-center justify-between text-left"
+                            >
+                              <span className="text-[9px] font-black truncate">
+                                {dfTpl.iconEmoji} {dfTpl.name} (+{df.level})
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white text-[8px] font-black">
+                                Gắn
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+                  )}
+                </div>
+              )}
 
-          {/* FLOATING BOTTOM-RIGHT "LUYỆN HỒN" BUTTON (GÓC PHẢI PHÍA DƯỚI TRANG CHI TIẾT TƯỚNG!) */}
-          <button
-            id="btn-hero-soul-refine"
-            onClick={() => {
-              soundEngine.playClick();
-              setShowSoulRefineDrawer(true);
-            }}
-            className="absolute bottom-3 right-3.5 z-30 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-fuchsia-600 via-red-600 to-amber-500 text-white text-xs font-black shadow-2xl border-2 border-amber-200 flex items-center gap-1.5 active:scale-95 transition"
-          >
-            <Flame className="w-4 h-4 text-amber-200" />
-            <span>Luyện Hồn (Cấp {soulLv}/5)</span>
-          </button>
-        </div>
-
-        {/* SOUL REFINE (LUYỆN HỒN KỸ NĂNG CẤP 1 -> CẤP 5) WIDESCREEN MODAL */}
-        {showSoulRefineDrawer && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 px-safe">
-            <div className="w-full max-w-[540px] rounded-2xl wood-panel border-2 border-fuchsia-400 p-3.5 space-y-2.5 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-black text-amber-300 uppercase flex items-center gap-1.5">
-                    <Flame className="w-4 h-4 text-fuchsia-400" />
-                    Luyện Hồn Cường Hóa Kỹ Năng • {selectedTpl.name}
+              {/* TAB 3: THỨC TỈNH (NÂNG SAO BẰNG PHÔI LÍNH CHÌ HOẶC MẢNH + ĐỔI TƯỚNG) */}
+              {detailTab === 'AWAKEN' && (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl htht-parchment-card p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-wood-900 flex items-center gap-1">
+                        <Star className="w-4 h-4 text-amber-600" />
+                        Thức Tỉnh Sao: {formatStarLabel(selectedOwned.stars)} ➔{' '}
+                        {selectedOwned.stars < 15 ? formatStarLabel(selectedOwned.stars + 1) : 'MAX E5'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-black">
+                      <div className="rounded-lg bg-emerald-100 border border-emerald-500 py-1 text-emerald-900">
+                        +10% Máu Tối Đa
+                      </div>
+                      <div className="rounded-lg bg-red-100 border border-red-500 py-1 text-red-900">
+                        +10% Công Kích
+                      </div>
+                      <div className="rounded-lg bg-amber-100 border border-amber-500 py-1 text-amber-900">
+                        Cường Hóa Kỹ Năng
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-300">
-                    Đá Luyện Hồn hiện có:{' '}
-                    <strong className="text-fuchsia-300">
-                      {save.resources.soulRefineStones.toLocaleString('vi-VN')}
-                    </strong>
+
+                  {selectedOwned.stars < 15 ? (
+                    <div className="rounded-xl htht-parchment-card p-2.5 space-y-2">
+                      <div className="text-[10px] font-black text-wood-800">
+                        Ô Nguyên Liệu Thức Tỉnh (Bấm vào ô để chọn Phôi Lính Chì hoặc Mảnh Tướng):
+                      </div>
+
+                      <div className="flex items-center justify-center gap-3">
+                        {/* Slot 1: Phôi Hình Nhân Lính Chì */}
+                        <div onClick={() => setShowMaterialPicker(true)} className="cursor-pointer">
+                          <ToySoldierPuppetCard
+                            faction={selectedTpl.faction}
+                            stars={starCost.puppetStarReq}
+                            count={usablePuppets}
+                            size={72}
+                            selected={usePuppetForAwaken}
+                          />
+                        </div>
+
+                        <span className="text-xs font-black text-wood-600">HOẶC</span>
+
+                        {/* Slot 2: Mảnh Tướng */}
+                        <button
+                          onClick={() => setUsePuppetForAwaken(false)}
+                          className={`rounded-xl p-2 flex flex-col items-center border transition ${
+                            !usePuppetForAwaken
+                              ? 'bg-amber-100 border-2 border-amber-700 shadow'
+                              : 'htht-parchment-card'
+                          }`}
+                        >
+                          <PirateAvatar heroId={selectedOwned.heroId} size={48} />
+                          <span className="text-[9px] font-black text-wood-900 mt-1">
+                            Mảnh: {totalShards}/{starCost.shards}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          onClick={() => onConvertHeroFactionRandom(selectedOwned.heroId)}
+                          className="py-2 rounded-xl htht-btn-gold text-xs"
+                        >
+                          🔄 Đổi tướng (200 KC)
+                        </button>
+                        <button
+                          id="btn-hero-starup"
+                          onClick={() =>
+                            onStarUpHero(
+                              selectedOwned.heroId,
+                              usePuppetForAwaken && usablePuppets >= starCost.puppetCountReq
+                            )
+                          }
+                          className="py-2 rounded-xl htht-btn-orange text-xs"
+                        >
+                          ⚡ Thức tỉnh lên {formatStarLabel(selectedOwned.stars + 1)}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-amber-200 border-2 border-amber-700 p-4 text-center text-xs font-black text-red-950">
+                      👑 ĐÃ ĐẠT CẢNH GIỚI THỨC TỈNH TỐI ĐA E5 (15 SAO)!
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: ẤN KÝ LUYỆN HỒN (VOID IMPRINT SPIRAL TREE + 4 CORE V1-V4 REQUIRING LÍNH CHÌ 10★) */}
+              {detailTab === 'VOID_IMPRINT' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-black text-wood-900">
+                    <span>🌀 Cây Xoắn Ốc Ấn Ký Luyện Hồn (Void Imprint)</span>
+                    <span className="text-red-800">
+                      🔥 Đá LH: {save.resources.soulRefineStones} • 💂 Lính Chì 10★: {total10StarPuppets}
+                    </span>
+                  </div>
+
+                  {/* Spiral Constellation SVG + 4 Attribute Nodes */}
+                  <div className="relative rounded-xl bg-gradient-to-br from-[#231138] via-[#170c29] to-[#2c1221] border-2 border-[#d9a441] p-2.5 text-white">
+                    <svg
+                      viewBox="0 0 360 110"
+                      className="absolute inset-0 w-full h-full pointer-events-none opacity-45"
+                    >
+                      <path
+                        d="M45 30 Q180 5 315 30 Q260 85 180 55 Q100 25 45 85 Q180 105 315 85"
+                        stroke="#e879f9"
+                        strokeWidth="2"
+                        strokeDasharray="5 4"
+                        fill="none"
+                      />
+                    </svg>
+
+                    {/* 4 Outer Spiral Stat Nodes */}
+                    <div className="relative z-10 grid grid-cols-4 gap-1.5 mb-2">
+                      {(
+                        [
+                          { key: 'atkNode' as const, label: 'Công Kích', cur: vi.atkNode, max: 30, cost: 8 },
+                          { key: 'defNode' as const, label: 'Phòng Hộ', cur: vi.defNode, max: 30, cost: 8 },
+                          { key: 'powerNode' as const, label: 'Uy Lực', cur: vi.powerNode, max: 10, cost: 15 },
+                          { key: 'windNode' as const, label: 'Cuồng Phong', cur: vi.windNode, max: 10, cost: 15 },
+                        ]
+                      ).map((nd) => (
+                        <button
+                          key={nd.key}
+                          disabled={nd.cur >= nd.max || save.resources.soulRefineStones < nd.cost}
+                          onClick={() => onUpgradeVoidImprintNode(selectedOwned.heroId, nd.key)}
+                          className="rounded-xl bg-purple-950/85 border border-fuchsia-400/60 p-1.5 text-center active:scale-95 disabled:opacity-50"
+                        >
+                          <div className="text-[9px] font-black text-amber-300">{nd.label}</div>
+                          <div className="text-xs font-black text-white">
+                            {nd.cur}/{nd.max}
+                          </div>
+                          <div className="text-[8px] text-fuchsia-200">+{nd.cost} Đá LH</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* 4 Large Core Nodes V1 -> V2 -> V3 -> V4 (Requires Lính Chì 10★) */}
+                    <div className="relative z-10 grid grid-cols-4 gap-2">
+                      {([1, 2, 3, 4] as const).map((vTier) => {
+                        const unlocked = vi.coreVLevel >= vTier;
+                        const isNext = vi.coreVLevel === vTier - 1;
+                        const vMeta = VOID_CORE_V_DESCRIPTIONS[vTier];
+                        return (
+                          <button
+                            key={vTier}
+                            id={isNext ? 'btn-void-core-upgrade' : undefined}
+                            disabled={!isNext}
+                            onClick={() => onUpgradeVoidImprintNode(selectedOwned.heroId, 'coreV')}
+                            className={`py-2 px-1 rounded-2xl border-2 flex flex-col items-center transition ${
+                              unlocked
+                                ? 'bg-gradient-to-b from-fuchsia-500 to-amber-500 border-yellow-200 text-slate-950 shadow-lg'
+                                : isNext
+                                  ? 'bg-fuchsia-900/90 border-amber-300 text-white animate-pulse'
+                                  : 'bg-slate-900/80 border-slate-700 text-slate-500'
+                            }`}
+                          >
+                            <span className="text-xs font-black">{vMeta.label}</span>
+                            <span className="text-[8px] font-bold">
+                              {unlocked ? 'Đã Thức Tỉnh' : '1 LC 10★'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Next Core V Description */}
+                  <div className="rounded-xl htht-parchment-card p-2 text-[10px]">
+                    {vi.coreVLevel < 4 ? (
+                      <>
+                        <div className="font-black text-red-900">
+                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].title}
+                        </div>
+                        <div className="text-wood-800">
+                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].desc} ( Phí:{' '}
+                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].soulStoneCost} Đá LH + 1 Lính Chì 10★)
+                        </div>
+                      </>
+                    ) : (
+                      <div className="font-black text-emerald-900">
+                        ✔ Đã khai mở hoàn toàn Ấn Ký Lõi V4 (Tuyệt Kỹ Xuyên Bất Tử &amp; +40% Uy Lực)!
+                      </div>
+                    )}
                   </div>
                 </div>
+              )}
+
+              {/* TAB 5: SKIN */}
+              {detailTab === 'SKIN' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-wood-900 flex items-center gap-1">
+                      <Palette className="w-4 h-4 text-amber-700" /> Trang Phục Chibi 3D & Đổi Cut-in Nộ
+                    </span>
+                    {selectedOwned.equippedSkinId && (
+                      <button
+                        onClick={() => onUnlockOrEquipSkin(selectedOwned.heroId, null)}
+                        className="px-2 py-0.5 rounded htht-btn-gold text-[9px]"
+                      >
+                        Mặc Định
+                      </button>
+                    )}
+                  </div>
+
+                  {heroSkins.length === 0 ? (
+                    <div className="rounded-xl htht-parchment-card p-4 text-center text-xs font-bold text-wood-700">
+                      Tướng này đang sử dụng trang phục nguyên tác Chibi 3D. (Các tướng Luffy, Zoro, Sanji, Nami, Robin, Chopper, Hancock, Hiyori, Perona, Imu, Emeth có Skin đặc biệt!)
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {heroSkins.map((sk) => {
+                        const isUnlocked =
+                          sk.unlockDiamonds === 0 || save.unlockedSkins.includes(sk.id);
+                        const isEquipped = selectedOwned.equippedSkinId === sk.id;
+                        return (
+                          <div
+                            key={sk.id}
+                            className="rounded-xl htht-parchment-card p-2 flex items-center justify-between gap-2"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <PirateSprite2D
+                                heroId={selectedOwned.heroId}
+                                skinId={sk.id}
+                                width={38}
+                                height={50}
+                              />
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-black text-wood-900 truncate">
+                                  {sk.name}
+                                </div>
+                                <div className="text-[9px] text-emerald-800 font-bold">
+                                  +{sk.bonusHpPct}%M +{sk.bonusAtkPct}%C +{sk.bonusSpd}T
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => onUnlockOrEquipSkin(selectedOwned.heroId, sk.id)}
+                              className={`px-2 py-1 rounded-lg text-[9px] font-black shrink-0 ${
+                                isEquipped ? 'htht-btn-green' : 'htht-btn-gold'
+                              }`}
+                            >
+                              {isEquipped
+                                ? 'Đang Mặc'
+                                : isUnlocked
+                                  ? 'Mặc'
+                                  : `${sk.unlockDiamonds} KC`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* ==================== 5 VERTICAL TABS ON RIGHT MARGIN ==================== */}
+            <div className="w-[82px] shrink-0 flex flex-col justify-between gap-1">
+              {(
+                [
+                  { id: 'INFO', label: 'Thông tin' },
+                  { id: 'EQUIP', label: 'Trang bị' },
+                  { id: 'AWAKEN', label: 'Thức tỉnh' },
+                  { id: 'VOID_IMPRINT', label: 'Ấn Ký' },
+                  { id: 'SKIN', label: 'Skin' },
+                ] as const
+              ).map((t) => (
                 <button
-                  onClick={() => setShowSoulRefineDrawer(false)}
-                  className="p-1.5 rounded-lg bg-ocean-800 text-slate-200"
+                  key={t.id}
+                  id={`btn-herotab-${t.id.toLowerCase()}`}
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setDetailTab(t.id);
+                  }}
+                  className={`flex-1 rounded-r-xl rounded-l-md text-[10px] font-black border transition ${
+                    detailTab === t.id
+                      ? 'htht-btn-gold border-amber-200 scale-[1.03]'
+                      : 'bg-[#4e2b13] text-amber-100/85 border-[#8a5528]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ==================== SUB-MODAL A: CUỐN SÁCH THIÊN PHÚ 2 TRANG ==================== */}
+        {showTalentBook && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 px-safe">
+            <div className="w-full max-w-[790px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+              <div className="px-3 py-1 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
+                <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-amber-300" />
+                  Cuốn Sách Thiên Phú 2 Trang • {selectedTpl.name} (Đá Đột Phá: {save.resources.breakStones})
+                </span>
+                <button
+                  onClick={() => setShowTalentBook(false)}
+                  className="p-1 rounded bg-red-700 text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
-                {[1, 2, 3, 4, 5].map((lv) => (
-                  <div
-                    key={lv}
-                    className={`py-1.5 rounded-xl text-center border text-[10px] font-black ${
-                      soulLv >= lv
-                        ? 'bg-gradient-to-b from-fuchsia-600 to-amber-500 text-white border-amber-200 shadow'
-                        : 'bg-ocean-950 text-slate-500 border-slate-800'
-                    }`}
-                  >
-                    Cấp {lv}
-                    <div className="text-[8px] font-bold mt-0.5">+{lv * 10}% ST</div>
+              {/* Open 2-Page Parchment Book Layout */}
+              <div className="flex-1 min-h-0 p-2 grid grid-cols-2 gap-2 bg-[#43230f]">
+                {/* PAGE 1 (LEFT): CHỌN 1 TRONG 3 BẢNG (CUỒNG BẠO / THỦ NGỰ / VIỆN TRỢ) */}
+                <div className="rounded-l-2xl rounded-r-sm htht-parchment p-2 pirate-scroll flex flex-col justify-between">
+                  <div>
+                    <div className="text-[10px] font-black text-wood-800 uppercase mb-1.5">
+                      Trang 1 • Chọn Bảng Thiên Phú Chủ Đạo
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 mb-2">
+                      {(['CUONG_BAO', 'THU_NGU', 'VIEN_TRO'] as TalentBookBranch[]).map((br) => (
+                        <button
+                          key={br}
+                          onClick={() =>
+                            onUpdateTalentBook(selectedOwned.heroId, { kind: 'BRANCH', branch: br })
+                          }
+                          className={`py-1 px-1 rounded-lg text-[10px] font-black border ${
+                            tb.branch === br ? 'htht-btn-orange' : 'htht-parchment-card'
+                          }`}
+                        >
+                          {TALENT_BOOK_META[br].name}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {TALENT_BOOK_META[tb.branch].page1Nodes.map((nd, idx) => {
+                        const lv = tb.page1Levels[idx as 0 | 1 | 2];
+                        return (
+                          <div
+                            key={nd.title}
+                            className="rounded-xl htht-parchment-card p-1.5 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-black text-wood-900">
+                                {nd.title} (Lv.{lv}/10)
+                              </div>
+                              <div className="text-[9px] text-wood-700 truncate">{nd.perLvDesc}</div>
+                            </div>
+                            <button
+                              disabled={lv >= 10 || save.resources.breakStones < 30}
+                              onClick={() =>
+                                onUpdateTalentBook(selectedOwned.heroId, {
+                                  kind: 'PAGE1_NODE',
+                                  nodeIdx: idx as 0 | 1 | 2,
+                                })
+                              }
+                              className="px-2 py-1 rounded htht-btn-gold disabled:opacity-40 text-[9px] shrink-0"
+                            >
+                              Nâng (30 ĐP)
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                ))}
-              </div>
+                </div>
 
-              <div className="rounded-xl bg-ocean-950/90 border border-fuchsia-500/35 p-2.5 space-y-1 text-[11px]">
-                <div className="text-emerald-300 font-bold">
-                  • Mỗi cấp Luyện Hồn: +10% Hệ số Sát Thương/Hồi Máu kỹ năng, +6% ATK, +5% HP.
-                </div>
-                <div className={soulLv >= 3 ? 'text-amber-300 font-black' : 'text-slate-400'}>
-                  • Hiệu ứng ẩn Cấp 3: Đòn đơn mục tiêu đánh thêm +1 kẻ địch & +15% Xuyên Giáp!
-                </div>
-                <div className={soulLv >= 5 ? 'text-fuchsia-300 font-black' : 'text-slate-400'}>
-                  • Hiệu ứng ẩn Cấp 5: Tuyệt Kỹ Nộ 100 mở khóa 【Xuyên Bất Tử & Xuyên Bất Hoại】!
+                {/* PAGE 2 (RIGHT): GẮN KỸ NĂNG THIÊN PHÚ & MỐC E1–E5 */}
+                <div className="rounded-r-2xl rounded-l-sm htht-parchment p-2 pb-2.5 pirate-scroll space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black text-wood-800 uppercase">
+                      Trang 2 • Gắn Tuyệt Kỹ Thiên Phú (Lv.{tb.page2Level}/10)
+                    </span>
+                    <button
+                      disabled={tb.page2Level >= 10 || save.resources.breakStones < 50}
+                      onClick={() =>
+                        onUpdateTalentBook(selectedOwned.heroId, { kind: 'PAGE2_UPGRADE' })
+                      }
+                      className="px-2 py-0.5 rounded htht-btn-green disabled:opacity-40 text-[9px]"
+                    >
+                      Cường Hóa (50 ĐP)
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    {TALENT_BOOK_META[tb.branch].page2Skills.map((sk, idx) => {
+                      const active = tb.page2EquippedSkillIdx === idx;
+                      return (
+                        <button
+                          key={sk.name}
+                          onClick={() =>
+                            onUpdateTalentBook(selectedOwned.heroId, {
+                              kind: 'PAGE2_SKILL',
+                              skillIdx: idx as 0 | 1 | 2,
+                            })
+                          }
+                          className={`w-full rounded-xl px-2 py-1 text-left border ${
+                            active
+                              ? 'bg-amber-200 border-2 border-red-800'
+                              : 'htht-parchment-card'
+                          }`}
+                        >
+                          <div className="text-[10px] font-black text-wood-900">
+                            {active ? '✔ ' : ''}{sk.name}
+                          </div>
+                          <div className="text-[8.5px] text-wood-700 leading-tight">{sk.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* E1 - E5 Breakthrough Talents */}
+                  <div className="pt-1 border-t border-amber-700/25 space-y-1">
+                    <div className="text-[9px] font-black text-wood-800">
+                      Thiên Phú Siêu Việt E1 – E5:
+                    </div>
+                    {([1, 2, 3, 4, 5] as const).map((tier) => {
+                      const unlocked = eTier >= tier;
+                      const chosen = (selectedOwned.eTalents?.[tier] ?? 0) as 0 | 1 | 2;
+                      return (
+                        <div key={tier} className="grid grid-cols-4 gap-1 items-center">
+                          <span className="text-[9px] font-black text-amber-900">
+                            E{tier} {unlocked ? '' : '🔒'}
+                          </span>
+                          {E_TALENT_TREE[tier].map((c) => (
+                            <button
+                              key={c.optionIndex}
+                              disabled={!unlocked}
+                              onClick={() =>
+                                onSelectETalent(selectedOwned.heroId, tier, c.optionIndex)
+                              }
+                              className={`py-0.5 px-1 rounded text-[8px] font-black truncate ${
+                                unlocked && chosen === c.optionIndex
+                                  ? 'htht-btn-orange'
+                                  : 'bg-amber-100 text-wood-700 opacity-70'
+                              }`}
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
 
-              {soulLv < 5 ? (
+        {/* ==================== SUB-MODAL B: POPUP LƯỚI CHỌN PHÔI LÍNH CHÌ THỨC TỈNH ==================== */}
+        {showMaterialPicker && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 px-safe">
+            <div className="w-full max-w-[680px] max-h-[360px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+              <div className="px-3 py-1.5 bg-[#5a3216] border-b border-amber-400 flex items-center justify-between">
+                <span className="text-xs font-black text-amber-200">
+                  Chọn Nguyên Liệu Phôi Lính Chì 3D ({starCost.puppetStarReq}★ Hệ {FACTION_META[selectedTpl.faction].short} hoặc Vạn Năng)
+                </span>
                 <button
-                  id="btn-confirm-soul-refine"
-                  onClick={() => onSoulRefineHero(selectedOwned.heroId)}
-                  disabled={
-                    save.resources.soulRefineStones < soulCost.soulRefineStones ||
-                    save.resources.beli < soulCost.beli
-                  }
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 via-red-500 to-amber-500 disabled:opacity-40 text-white text-xs font-black active:scale-95 transition shadow-lg"
+                  onClick={() => setShowMaterialPicker(false)}
+                  className="p-1 rounded bg-red-700 text-white"
                 >
-                  Đột Phá Luyện Hồn Cấp {soulLv + 1} ({soulCost.soulRefineStones} Đá LH +{' '}
-                  {soulCost.beli.toLocaleString('vi-VN')} Beli)
+                  <X className="w-4 h-4" />
                 </button>
-              ) : (
-                <div className="py-2 rounded-xl bg-fuchsia-950/60 border border-amber-300 text-center text-xs font-black text-amber-300">
-                  ĐÃ ĐẠT CẢNH GIỚI LUYỆN HỒN TỐI ĐA (CẤP 5)!
-                </div>
-              )}
+              </div>
+              <div className="flex-1 htht-parchment p-3 pirate-scroll flex flex-wrap gap-2 items-start">
+                {[selectedTpl.faction, 'ALL' as const].map((fac) => {
+                  const cnt = save.puppets[getPuppetKey(fac, starCost.puppetStarReq)] ?? 0;
+                  return (
+                    <ToySoldierPuppetCard
+                      key={fac}
+                      faction={fac}
+                      stars={starCost.puppetStarReq}
+                      count={cnt}
+                      size={78}
+                      selected={usePuppetForAwaken}
+                      onClick={() => {
+                        setUsePuppetForAwaken(true);
+                        setShowMaterialPicker(false);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== SUB-MODAL C: CHỌN NHANH PET ==================== */}
+        {showPetQuickModal && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 px-safe">
+            <div className="w-full max-w-[620px] rounded-2xl htht-wood-frame overflow-hidden">
+              <div className="px-3 py-1.5 bg-[#5a3216] border-b border-amber-400 flex items-center justify-between">
+                <span className="text-xs font-black text-amber-200">Chọn Thú Cưng Đồng Hành</span>
+                <button
+                  onClick={() => setShowPetQuickModal(false)}
+                  className="p-1 rounded bg-red-700 text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="htht-parchment p-3 grid grid-cols-3 gap-2">
+                {PET_TEMPLATES.map((p) => {
+                  const lv = save.pets.unlockedLevels[p.id] ?? 0;
+                  return (
+                    <button
+                      key={p.id}
+                      disabled={lv <= 0}
+                      onClick={() => {
+                        onSelectActivePet(p.id);
+                        setShowPetQuickModal(false);
+                      }}
+                      className="rounded-xl htht-parchment-card p-2 flex flex-col items-center gap-1 disabled:opacity-45"
+                    >
+                      <PetAvatarSvg petId={p.id} size={46} />
+                      <span className="text-[10px] font-black text-wood-900">{p.name}</span>
+                      <span className="text-[9px] font-bold text-emerald-800">
+                        {lv > 0 ? `Lv.${lv}` : 'Chưa Mở'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -1050,312 +1305,251 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
     );
   };
 
-  const decomposableHeroes = allHeroes.filter(
-    (h) => (save.duplicates[h.id] ?? 0) > 0 || (save.shards[h.id] ?? 0) >= 40
-  );
-
+  // ==================== MAIN SẢNH TƯỚNG SCREEN ====================
   return (
-    <div className="h-full flex flex-col overflow-hidden">
-      {/* Slim Single-Row Landscape Toolbar: View Tabs + 6 Faction Filters */}
-      <div className="px-2 py-1.5 bg-ocean-900/80 border-b border-slate-800 flex items-center justify-between gap-1.5 overflow-x-auto shrink-0">
-        <div className="flex items-center rounded-xl bg-ocean-950 p-0.5 border border-slate-800 shrink-0">
+    <div className="w-full h-full bg-[#2e180b] pt-safe pb-safe px-safe flex flex-col overflow-hidden select-none">
+      {/* Top Bar: Back + Sắp xếp + Số tướng/Sức chứa (+) + Thư Viện / Sổ Tay + Phôi Lính Chì + Rương L3 */}
+      <div className="px-3 py-1.5 htht-wood-frame rounded-t-xl flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => {
               soundEngine.playClick();
-              setViewMode('OWNED');
+              onBackToLobby();
             }}
-            className={`py-1 px-2 rounded-lg text-[9px] font-black transition ${
-              viewMode === 'OWNED' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+            className="px-2.5 py-1 rounded-lg htht-btn-gold text-[10px] flex items-center gap-1"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Sảnh Chính
+          </button>
+
+          <button
+            onClick={() => {
+              soundEngine.playClick();
+              setSortBy((s) => (s === 'POWER' ? 'LEVEL' : s === 'LEVEL' ? 'STARS' : 'POWER'));
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[#4e2b13] border border-amber-400/60 text-amber-100 text-[10px] font-black flex items-center gap-1"
+          >
+            <ArrowUpDown className="w-3 h-3 text-amber-300" />
+            <span>
+              Xếp: {sortBy === 'POWER' ? 'Lực chiến' : sortBy === 'LEVEL' ? 'Cấp độ' : 'Số sao'}
+            </span>
+          </button>
+
+          {/* Bộ đếm Số tướng / Sức chứa (+) */}
+          <div className="px-2.5 py-0.5 rounded-full bg-black/55 border border-amber-400/60 flex items-center gap-1.5 text-[10px] font-black text-amber-200">
+            <span>
+              {Object.keys(save.ownedHeroes).length}/{save.heroBagCapacity}
+            </span>
+            <button
+              onClick={onExpandBagCapacity}
+              title="Mở rộng sức chứa +20 ô (100 KC)"
+              className="w-4 h-4 rounded-full htht-btn-green flex items-center justify-center"
+            >
+              <Plus className="w-2.5 h-2.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setViewMode('OWNED')}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-black ${
+              viewMode === 'OWNED' ? 'htht-btn-gold' : 'bg-[#462610] text-amber-100'
             }`}
           >
-            Sở Hữu ({Object.keys(save.ownedHeroes).length})
+            Kho Tướng
+          </button>
+          <button
+            onClick={() => setViewMode('CODEX')}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 ${
+              viewMode === 'CODEX' ? 'htht-btn-gold' : 'bg-[#462610] text-amber-100'
+            }`}
+          >
+            <BookOpen className="w-3 h-3" /> Thư Viện ({allHeroes.length})
+          </button>
+          <button
+            onClick={() => setViewMode('PUPPET_CODEX')}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-black ${
+              viewMode === 'PUPPET_CODEX' ? 'htht-btn-gold' : 'bg-[#462610] text-amber-100'
+            }`}
+          >
+            💂 Phôi Lính Chì
           </button>
           <button
             id="btn-heroes-l3-tab"
-            onClick={() => {
-              soundEngine.playClick();
-              setViewMode('L3_CHEST');
-            }}
-            className={`py-1 px-2 rounded-lg text-[9px] font-black flex items-center gap-1 transition ${
-              viewMode === 'L3_CHEST'
-                ? 'bg-gradient-to-r from-fuchsia-500 to-amber-400 text-slate-950'
-                : 'text-amber-300'
+            onClick={() => setViewMode('L3_CHEST')}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 ${
+              viewMode === 'L3_CHEST' ? 'htht-btn-orange' : 'bg-fuchsia-950 text-amber-200 border border-fuchsia-400/60'
             }`}
           >
-            <Gift className="w-3 h-3 shrink-0" />
-            <span>Rương L3 ({save.resources.l3Chests})</span>
+            <Gift className="w-3 h-3" /> Rương L3 ({save.resources.l3Chests})
           </button>
-          <button
-            onClick={() => {
-              soundEngine.playClick();
-              setViewMode('CODEX');
-            }}
-            className={`py-1 px-2 rounded-lg text-[9px] font-black flex items-center gap-1 transition ${
-              viewMode === 'CODEX' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-            }`}
-          >
-            <BookOpen className="w-3 h-3 shrink-0" />
-            <span>Đồ Giám ({allHeroes.length})</span>
-          </button>
-          <button
-            onClick={() => {
-              soundEngine.playClick();
-              setViewMode('ALTAR');
-            }}
-            className={`py-1 px-1.5 rounded-lg text-[9px] font-black flex items-center gap-1 transition ${
-              viewMode === 'ALTAR' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-            }`}
-          >
-            <Recycle className="w-3 h-3" />
-            <span>P.Giải</span>
-          </button>
-        </div>
-
-        {/* 6 Faction Filters */}
-        <div className="flex items-center gap-1 shrink-0">
-          {(
-            [
-              'ALL',
-              'NHANH_NHEN',
-              'BEN_BI',
-              'CHINH_XAC',
-              'SINH_KHI',
-              'THONG_MINH',
-              'MINH_MAN',
-            ] as const
-          ).map((fac) => (
-            <button
-              key={fac}
-              onClick={() => {
-                soundEngine.playClick();
-                setFactionFilter(fac);
-              }}
-              className={`px-1.5 py-1 rounded-lg text-[9px] font-bold shrink-0 transition ${
-                factionFilter === fac
-                  ? 'bg-amber-500/25 border border-amber-400 text-amber-300'
-                  : 'bg-ocean-950/80 border border-slate-800 text-slate-400'
-              }`}
-            >
-              {fac === 'ALL' ? 'Tất Cả' : FACTION_META[fac].short}
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* Widescreen Multi-Column Grid Content */}
-      <div className="flex-1 pirate-scroll p-2.5">
-        {viewMode === 'OWNED' && (
-          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
-            {ownedList.map((oh) => {
-              const tpl = heroMap[oh.heroId];
-              const stats = computeHeroStats(
-                oh,
-                save.equipment,
-                save.customHeroes,
-                undefined,
-                save.guildTech,
-                save.devilFruits
-              );
-              const inFormation = save.formation.includes(oh.heroId);
+      {/* Main Layout: Left 6 Faction Vertical Column + Center Multi-Column Parchment Grid */}
+      <div className="flex-1 min-h-0 htht-parchment rounded-b-xl p-2 flex gap-2 overflow-hidden">
+        {/* Left Column: 6 Vertical Faction Filter Buttons */}
+        <div className="w-[102px] shrink-0 flex flex-col justify-between gap-1">
+          {(
+            [
+              { id: 'ALL' as const, label: 'Tất Cả Hệ' },
+              { id: 'NHANH_NHEN' as const, label: 'Nhanh nhẹn' },
+              { id: 'BEN_BI' as const, label: 'Bền bỉ' },
+              { id: 'CHINH_XAC' as const, label: 'Chính xác' },
+              { id: 'SINH_KHI' as const, label: 'Sinh khí' },
+              { id: 'THONG_MINH' as const, label: 'Thông minh' },
+              { id: 'MINH_MAN' as const, label: 'Minh mẫn' },
+            ]
+          ).map((f) => (
+            <button
+              key={f.id}
+              onClick={() => {
+                soundEngine.playClick();
+                setFactionFilter(f.id);
+              }}
+              className={`flex-1 px-2 rounded-xl text-[10px] font-black flex items-center gap-1.5 border transition ${
+                factionFilter === f.id
+                  ? 'htht-btn-gold border-amber-700'
+                  : 'htht-parchment-card hover:bg-amber-100'
+              }`}
+            >
+              {f.id !== 'ALL' ? (
+                <FactionIcon faction={f.id} size={14} />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+              )}
+              <span className="truncate">{f.label}</span>
+            </button>
+          ))}
+        </div>
 
-              return (
-                <button
-                  key={oh.heroId}
-                  onClick={() => {
-                    soundEngine.playClick();
-                    setSelectedHeroId(oh.heroId);
-                  }}
-                  className="relative rounded-xl ocean-panel border border-amber-500/30 p-2 text-left active:scale-[0.98] transition hover:border-amber-400/70"
-                >
-                  <div className="flex items-center gap-2">
-                    <PirateAvatar heroId={oh.heroId} skinId={oh.equippedSkinId} size={46} />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[9px] text-amber-300 font-bold truncate">
-                        Lv.{oh.level} • +{oh.ascension}
-                        {(oh.soulRefineLevel ?? 0) > 0 ? ` • Hồn ${oh.soulRefineLevel}` : ''}
-                      </div>
-                      <div className="text-[11px] font-black text-white truncate">{tpl.name}</div>
-                      <div className="mt-0.5 flex items-center gap-1 flex-wrap">
-                        <StarDisplay stars={oh.stars} compact />
-                        {inFormation && (
-                          <span className="px-1 py-0.5 rounded bg-emerald-500 text-slate-950 text-[8px] font-black">
-                            Ra Trận
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-1.5 pt-1 border-t border-slate-800 flex items-center justify-between text-[9px]">
-                    <span className="text-slate-300">{CLASS_META[tpl.heroClass].short}</span>
-                    <span className="font-black text-amber-300">
-                      LC {stats.power.toLocaleString('vi-VN')}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* RƯƠNG L3 TỰ CHỌN (25 TƯỚNG BẢN MỞ RỘNG BÁ KHÍ TỰ DO: SP / UR / SS+) */}
-        {viewMode === 'L3_CHEST' && (
-          <div className="space-y-2">
-            <div className="rounded-xl wood-panel border border-fuchsia-400/60 px-3 py-2 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-black text-amber-300 uppercase flex items-center gap-1.5">
-                  <Gift className="w-3.5 h-3.5 text-fuchsia-300" />
-                  Rương L3 Tự Chọn • 25 Tướng Mới (Egghead – Elbaf – Ngũ Lão Tinh)
-                </div>
-                <p className="text-[10px] text-slate-200 truncate">
-                  Chọn tự do tướng SP/UR/SS+ (đã có nhận +100 Mảnh nâng E5). Nhập mã{' '}
-                  <strong className="text-amber-300">BAKHITUDO</strong> nhận 15 Rương L3!
-                </p>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-fuchsia-600 text-white text-xs font-black shrink-0">
-                Đang có: {save.resources.l3Chests} Rương
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-              {l3FilteredList.map((tpl) => {
-                const isOwned = Boolean(save.ownedHeroes[tpl.id]);
+        {/* Center Hero / Codex / Puppet Grid */}
+        <div className="flex-1 min-w-0 pirate-scroll pr-1">
+          {viewMode === 'OWNED' && (
+            <div className="grid grid-cols-4 md:grid-cols-5 gap-2">
+              {ownedList.map((oh) => {
+                const tpl = heroMap[oh.heroId];
+                const inFormation = save.formation.includes(oh.heroId);
                 return (
-                  <div
-                    key={tpl.id}
-                    className="rounded-xl ocean-panel border border-amber-500/35 p-2 flex items-center justify-between gap-2"
+                  <button
+                    key={oh.heroId}
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setSelectedHeroId(oh.heroId);
+                      setDetailTab('INFO');
+                    }}
+                    className="relative rounded-xl htht-parchment-card p-1.5 flex flex-col items-center text-center hover:border-amber-700 active:scale-95 transition"
                   >
-                    <button
-                      onClick={() => setSelectedHeroId(tpl.id)}
-                      className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                    >
-                      <PirateAvatar heroId={tpl.id} size={46} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1">
-                          <RarityBadge rarity={tpl.rarity} />
-                          <span className="text-[9px] font-bold text-amber-300 truncate">
-                            {FACTION_META[tpl.faction].short} • {CLASS_META[tpl.heroClass].short}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-black text-white truncate mt-0.5">
-                          {tpl.name}
-                        </div>
-                        <div className="text-[9px] text-sky-300 truncate">
-                          Nộ: {tpl.skills[1].name}
-                        </div>
-                      </div>
-                    </button>
-
-                    <button
-                      disabled={save.resources.l3Chests <= 0}
-                      onClick={() => onOpenL3Chest(tpl.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-fuchsia-600 to-amber-500 disabled:opacity-35 text-white text-[10px] font-black shrink-0 active:scale-95 transition shadow"
-                    >
-                      {isOwned ? '+100 Mảnh' : 'Chọn Ngay'}
-                    </button>
-                  </div>
+                    <PirateAvatar
+                      heroId={oh.heroId}
+                      skinId={oh.equippedSkinId}
+                      size={62}
+                      levelBadge={oh.level}
+                    />
+                    <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
+                      {tpl.name}
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-center gap-1">
+                      <StarDisplay stars={oh.stars} compact />
+                      {inFormation && (
+                        <span className="px-1 py-[1px] rounded bg-emerald-600 text-white text-[7px] font-black">
+                          Trận
+                        </span>
+                      )}
+                    </div>
+                  </button>
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
 
-        {viewMode === 'CODEX' && (
-          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
-            {codexList.map((tpl) => {
-              const owned = Boolean(save.ownedHeroes[tpl.id]);
-              return (
-                <button
-                  key={tpl.id}
-                  onClick={() => {
-                    soundEngine.playClick();
-                    setSelectedHeroId(tpl.id);
-                  }}
-                  className={`rounded-xl p-2 text-left border transition active:scale-95 ${
-                    owned
-                      ? 'ocean-panel border-amber-500/35'
-                      : 'bg-ocean-950/70 border-slate-800 opacity-85'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <PirateAvatar heroId={tpl.id} size={44} />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[9px] text-amber-300 font-bold truncate">
-                        {FACTION_META[tpl.faction].short} • {CLASS_META[tpl.heroClass].short}
-                      </div>
-                      <div className="text-[11px] font-black text-white truncate">{tpl.name}</div>
-                      <span
-                        className={`mt-0.5 inline-block text-[8px] px-1.5 py-0.5 rounded font-bold ${
-                          owned
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : tpl.isExpansionL3
-                              ? 'bg-fuchsia-500/25 text-fuchsia-200'
-                              : 'bg-slate-800 text-slate-400'
-                        }`}
-                      >
-                        {owned ? 'Đã Chiêu Mộ' : tpl.isExpansionL3 ? 'Mở Rộng L3' : 'Xem Kỹ Năng'}
-                      </span>
+          {viewMode === 'CODEX' && (
+            <div className="grid grid-cols-4 md:grid-cols-5 gap-2">
+              {codexList.map((tpl) => {
+                const isOwned = Boolean(save.ownedHeroes[tpl.id]);
+                return (
+                  <button
+                    key={tpl.id}
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setSelectedHeroId(tpl.id);
+                    }}
+                    className={`rounded-xl p-1.5 flex flex-col items-center text-center border transition active:scale-95 ${
+                      isOwned
+                        ? 'htht-parchment-card border-amber-600'
+                        : 'bg-amber-100/55 border-amber-500/40 opacity-85'
+                    }`}
+                  >
+                    <PirateAvatar heroId={tpl.id} size={58} />
+                    <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
+                      {tpl.name}
                     </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {viewMode === 'ALTAR' && (
-          <div className="space-y-2">
-            <div className="rounded-xl wood-panel border border-amber-500/40 px-3 py-2 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-black text-amber-300 uppercase">
-                  Đảo Phân Giải Hải Tặc
-                </div>
-                <p className="text-[10px] text-slate-300 truncate">
-                  Phân giải bản sao / mảnh dư (&ge; 40 mảnh) nhận Hồn Hải Tặc đổi tướng SS/SSS/UR/SP tại Cửa Hàng!
-                </p>
-              </div>
-              <span className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 text-xs font-black shrink-0">
-                Hồn Hải Tặc: {save.resources.pirateSouls.toLocaleString('vi-VN')}
-              </span>
+                    <StarDisplay stars={tpl.initialStars ?? 5} compact />
+                  </button>
+                );
+              })}
             </div>
+          )}
 
-            {decomposableHeroes.length === 0 ? (
-              <div className="rounded-xl bg-ocean-900/60 border border-slate-800 p-6 text-center text-xs text-slate-400">
-                Hiện chưa có bản sao hoặc mảnh tướng dư (&ge; 40 mảnh). Hãy triệu tập thêm tại Quán Rượu!
+          {viewMode === 'PUPPET_CODEX' && (
+            <div className="space-y-2">
+              <div className="rounded-xl htht-parchment-card px-3 py-1.5 text-[10px] font-bold text-wood-800">
+                Toàn bộ Phôi Hình Nhân <strong>&ldquo;Lính Chì&rdquo; 3D (SOL)</strong> đủ 6 Hệ + Vạn Năng các bậc <strong>5★, 6★, 9★, 10★</strong> dùng làm nguyên liệu Thức Tỉnh Sao và khai mở Ấn Ký Luyện Hồn V1–V4:
               </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                {decomposableHeroes.map((h) => {
-                  const copies = save.duplicates[h.id] ?? 0;
-                  const sh = save.shards[h.id] ?? 0;
-                  const soulGain = RARITY_META[h.rarity].soulDecompose;
+              <div className="flex flex-wrap gap-2">
+                {PUPPET_STAR_TIERS.flatMap((st) =>
+                  ALL_PUPPET_FACTIONS.filter((fac) =>
+                    factionFilter === 'ALL' ? true : fac === factionFilter || fac === 'ALL'
+                  ).map((fac) => (
+                    <ToySoldierPuppetCard
+                      key={`${fac}_${st}`}
+                      faction={fac}
+                      stars={st}
+                      count={save.puppets[getPuppetKey(fac, st)] ?? 0}
+                      size={74}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {viewMode === 'L3_CHEST' && (
+            <div className="grid grid-cols-3 gap-2">
+              {expansionL3Heroes
+                .filter((h) => (factionFilter === 'ALL' ? true : h.faction === factionFilter))
+                .map((tpl) => {
+                  const isOwned = Boolean(save.ownedHeroes[tpl.id]);
                   return (
                     <div
-                      key={h.id}
-                      className="rounded-xl ocean-panel border border-slate-700 p-2 flex items-center justify-between gap-2"
+                      key={tpl.id}
+                      className="rounded-xl htht-parchment-card p-2 flex items-center justify-between gap-2"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PirateAvatar heroId={h.id} size={42} />
+                      <button
+                        onClick={() => setSelectedHeroId(tpl.id)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                      >
+                        <PirateAvatar heroId={tpl.id} size={46} />
                         <div className="min-w-0">
-                          <div className="text-[11px] font-black text-white truncate">{h.name}</div>
-                          <div className="text-[9px] text-slate-300">
-                            Bản sao: <strong className="text-amber-300">{copies}</strong> • Mảnh:{' '}
-                            <strong className="text-amber-300">{sh}</strong>
+                          <RarityBadge rarity={tpl.rarity} />
+                          <div className="text-[10px] font-black text-wood-900 truncate mt-0.5">
+                            {tpl.name}
                           </div>
                         </div>
-                      </div>
+                      </button>
                       <button
-                        onClick={() => onDecomposeDuplicates(h.id)}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-black shrink-0 active:scale-95 transition"
+                        disabled={save.resources.l3Chests <= 0}
+                        onClick={() => onOpenL3Chest(tpl.id)}
+                        className="px-2.5 py-1.5 rounded-lg htht-btn-orange disabled:opacity-40 text-[9px] shrink-0"
                       >
-                        +{soulGain} Hồn
+                        {isOwned ? '+100 Mảnh' : 'Chọn Ngay'}
                       </button>
                     </div>
                   );
                 })}
-              </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
 
       {renderHeroDetailModal()}

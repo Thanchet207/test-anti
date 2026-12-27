@@ -1,18 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Anchor,
-  Compass,
-  Crown,
-  Flame,
-  Gem,
-  Gift,
-  Settings,
-  ShieldCheck,
-  Swords,
-  Users,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { AdminModal } from './components/AdminModal';
 import { BattleArenaModal } from './components/BattleArenaModal';
@@ -43,11 +29,22 @@ import { getAllHeroes, getHeroMap, RARITY_META } from './data/heroes';
 import { getPetUpgradeCost, PET_MAP } from './data/pets';
 import { getShipUpgradeCost, WARSHIP_MAP } from './data/ships';
 import { HERO_SKINS, SKIN_MAP } from './data/skins';
+import {
+  ALL_PUPPET_FACTIONS,
+  consumeAnyTenStarPuppet,
+  consumeUsablePuppets,
+  getPuppetKey,
+  makeDefaultTalentBook,
+  makeDefaultVoidImprint,
+  PUPPET_STAR_TIERS,
+  VOID_CORE_V_DESCRIPTIONS,
+} from './data/treasuresAndPuppets';
 import { buildAllyBattleUnits } from './engine/battleEngine';
 import {
   BUILTIN_GIFTCODES,
   createForgedEquipment,
   createInitialSaveState,
+  generateDispatchBountyQuests,
   loadSaveState,
   makeDefaultOwnedHero,
   persistSaveState,
@@ -56,13 +53,11 @@ import {
   type GachaPullItem,
 } from './engine/saveStore';
 import {
-  computeTeamPower,
   formatStarLabel,
   getAscensionCost,
   getEquipEnhanceCost,
   getLevelUpCost,
   getMaxLevelForAscension,
-  getSoulRefineCost,
   getStarUpCost,
   getTreasureUpgradeCost,
   rollRefinedHakiStone,
@@ -82,21 +77,18 @@ import type {
   GameResources,
   GameSaveState,
   GiftcodeDefinition,
+  GiftcodeReward,
   HeroArtOverride,
   HeroClass,
   HeroTemplate,
+  NamedTreasureId,
   NavTab,
   OwnedDevilFruit,
   PetId,
   Rarity,
+  TalentBookBranch,
   WarshipId,
 } from './types/game';
-
-function formatCompact(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString('vi-VN');
-}
 
 export const App: React.FC = () => {
   const [save, setSave] = useState<GameSaveState>(() => loadSaveState());
@@ -111,6 +103,10 @@ export const App: React.FC = () => {
   });
 
   const [activeTab, setActiveTab] = useState<NavTab>('HARBOR');
+  const [gachaEntryMode, setGachaEntryMode] = useState<'NORMAL_TAVERN' | 'SPECIAL_FACTION'>(
+    'NORMAL_TAVERN'
+  );
+  const [inspectHeroId, setInspectHeroId] = useState<string | null>(null);
   const [showFormation, setShowFormation] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
@@ -120,7 +116,7 @@ export const App: React.FC = () => {
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Sync global render context (including equipped skins!) synchronously before render
+  // Sync global 3D Chibi Mannequin render context synchronously before render
   const equippedSkinMap: Record<string, string | null | undefined> = {};
   for (const [id, oh] of Object.entries(save.ownedHeroes)) {
     equippedSkinMap[id] = oh.equippedSkinId;
@@ -137,7 +133,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     soundEngine.setEnabled(save.soundEnabled);
     persistSaveState(save);
-
     const timer = window.setTimeout(() => {
       void syncSaveToFirestoreSafely(save);
     }, 1500);
@@ -158,6 +153,85 @@ export const App: React.FC = () => {
     soundEngine.setEnabled(nextVal);
     if (nextVal) soundEngine.playClick();
     setSave((prev) => ({ ...prev, soundEnabled: nextVal }));
+  };
+
+  // ==================== REWARD BUNDLE HELPER ====================
+  const applyGiftRewardBundle = (prev: GameSaveState, rw: GiftcodeReward): GameSaveState => {
+    const nextPets = {
+      ...prev.pets,
+      unlockedLevels: { ...prev.pets.unlockedLevels },
+    };
+    if (rw.unlockPetId) {
+      nextPets.unlockedLevels[rw.unlockPetId] = Math.max(
+        1,
+        nextPets.unlockedLevels[rw.unlockPetId] ?? 0
+      );
+      nextPets.activePetId = rw.unlockPetId;
+    }
+
+    const nextFruits = [...prev.devilFruits];
+    if (rw.grantDevilFruit) {
+      nextFruits.unshift({
+        uid: `df_rw_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        templateId: rw.grantDevilFruit.templateId,
+        level: rw.grantDevilFruit.level,
+        equippedHeroId: null,
+      });
+    }
+
+    const nextOwned = { ...prev.ownedHeroes };
+    const nextShards = { ...prev.shards };
+    if (rw.grantGoroseiShards) {
+      const goroseiIds = [
+        'gorosei_five',
+        'saturn_gyuki',
+        'mars_itsumade',
+        'warcury_fengxi',
+        'jupeter_worm',
+        'nusjuro_bakotsu',
+      ];
+      for (const gid of goroseiIds) {
+        if (!nextOwned[gid]) nextOwned[gid] = makeDefaultOwnedHero(gid, 1, 5);
+        nextShards[gid] = (nextShards[gid] ?? 0) + rw.grantGoroseiShards;
+      }
+    }
+
+    const nextPuppets = { ...prev.puppets };
+    if (rw.grantPuppet10Star) {
+      const k10 = getPuppetKey('ALL', 10);
+      nextPuppets[k10] = (nextPuppets[k10] ?? 0) + rw.grantPuppet10Star;
+    }
+    if (rw.grantPuppet6Star) {
+      const k6 = getPuppetKey('ALL', 6);
+      nextPuppets[k6] = (nextPuppets[k6] ?? 0) + rw.grantPuppet6Star;
+    }
+
+    return {
+      ...prev,
+      ownedHeroes: nextOwned,
+      shards: nextShards,
+      pets: nextPets,
+      devilFruits: nextFruits,
+      puppets: nextPuppets,
+      resources: {
+        ...prev.resources,
+        beli: prev.resources.beli + (rw.beli ?? 0),
+        diamonds: prev.resources.diamonds + (rw.diamonds ?? 0),
+        heroExp: prev.resources.heroExp + (rw.heroExp ?? 0),
+        breakStones: prev.resources.breakStones + (rw.breakStones ?? 0),
+        beerMugs: prev.resources.beerMugs + (rw.beerMugs ?? 0),
+        luffySandals: prev.resources.luffySandals + (rw.luffySandals ?? 0),
+        wheelCoins: prev.resources.wheelCoins + (rw.wheelCoins ?? 0),
+        treasureStones: prev.resources.treasureStones + (rw.treasureStones ?? 0),
+        hakiStones: prev.resources.hakiStones + (rw.hakiStones ?? 0),
+        shipStones: prev.resources.shipStones + (rw.shipStones ?? 0),
+        universalShards: prev.resources.universalShards + (rw.universalShards ?? 0),
+        l1Chests: prev.resources.l1Chests + (rw.l1Chests ?? 0),
+        l2Chests: prev.resources.l2Chests + (rw.l2Chests ?? 0),
+        l3Chests: prev.resources.l3Chests + (rw.l3Chests ?? 0),
+        soulRefineStones: prev.resources.soulRefineStones + (rw.soulRefineStones ?? 0),
+      },
+    };
   };
 
   // ==================== AFK REWARDS ====================
@@ -181,6 +255,7 @@ export const App: React.FC = () => {
     soundEngine.playUpgrade();
     setSave((prev) => ({
       ...prev,
+      captainLevel: prev.captainLevel + (elapsedSec >= 1800 ? 1 : 0),
       resources: {
         ...prev.resources,
         beli: prev.resources.beli + addBeli,
@@ -194,7 +269,7 @@ export const App: React.FC = () => {
       },
     }));
     notify(
-      `Nhận AFK: +${addBeli.toLocaleString('vi-VN')} Beli, +${addExp.toLocaleString('vi-VN')} EXP!`
+      `Nhận Rương AFK: +${addBeli.toLocaleString('vi-VN')} Beli, +${addExp.toLocaleString('vi-VN')} Đá EXP!`
     );
   };
 
@@ -214,17 +289,16 @@ export const App: React.FC = () => {
     const addBeli = rates.beliPerHour * 2;
     const addExp = rates.expPerHour * 2;
     const addStones = rates.stonesPerHour * 2;
-    const addShip = rates.shipStonesPerHour * 2;
 
     setSave((prev) => ({
       ...prev,
+      captainLevel: prev.captainLevel + 1,
       resources: {
         ...prev.resources,
         diamonds: prev.resources.diamonds - (isFree ? 0 : 50),
         beli: prev.resources.beli + addBeli,
         heroExp: prev.resources.heroExp + addExp,
         breakStones: prev.resources.breakStones + addStones,
-        shipStones: prev.resources.shipStones + addShip,
       },
       campaign: {
         ...prev.campaign,
@@ -233,11 +307,11 @@ export const App: React.FC = () => {
       },
     }));
     notify(
-      `Nhận Nhanh 2H: +${addBeli.toLocaleString('vi-VN')} Beli, +${addExp.toLocaleString('vi-VN')} EXP!`
+      `Nhận Nhanh 2H: +${addBeli.toLocaleString('vi-VN')} Beli, +${addExp.toLocaleString('vi-VN')} Đá EXP!`
     );
   };
 
-  // ==================== 4-GATE TAVERN GACHA ====================
+  // ==================== 4-GATE TAVERN GACHA (1★–SP) ====================
   const handlePullGacha = (
     gate: GachaGateType,
     count: 1 | 10,
@@ -258,7 +332,7 @@ export const App: React.FC = () => {
       }
     } else if (gate === 'FACTION') {
       if (resCopy.luffySandals < count) {
-        notify('Không đủ Dép Luffy để Triệu Tập Hệ!');
+        notify('Không đủ Dép Luffy để Chiêu Mộ Đặc Biệt!');
         return null;
       }
       resCopy.luffySandals -= count;
@@ -288,6 +362,7 @@ export const App: React.FC = () => {
     const nextShards = { ...save.shards };
     const nextDupes = { ...save.duplicates };
     const results: GachaPullItem[] = [];
+    const heroMap = getHeroMap(save.customHeroes);
 
     for (let i = 0; i < count; i++) {
       const rolled = rollTavernGacha(
@@ -302,20 +377,17 @@ export const App: React.FC = () => {
       facPity = rolled.nextFactionPity;
       results.push(rolled.result);
 
+      const tpl = heroMap[rolled.result.heroId];
       if (rolled.result.isNew) {
-        nextOwned[rolled.result.heroId] = makeDefaultOwnedHero(rolled.result.heroId, 1, 1);
+        nextOwned[rolled.result.heroId] = makeDefaultOwnedHero(
+          rolled.result.heroId,
+          1,
+          tpl?.initialStars ?? 5
+        );
       } else {
         nextShards[rolled.result.heroId] =
           (nextShards[rolled.result.heroId] ?? 0) + rolled.result.shardsConverted;
         nextDupes[rolled.result.heroId] = (nextDupes[rolled.result.heroId] ?? 0) + 1;
-      }
-    }
-
-    const nextFormation = [...save.formation];
-    for (const item of results) {
-      if (item.isNew && !nextFormation.includes(item.heroId)) {
-        const emptyIdx = nextFormation.indexOf(null);
-        if (emptyIdx !== -1) nextFormation[emptyIdx] = item.heroId;
       }
     }
 
@@ -331,7 +403,6 @@ export const App: React.FC = () => {
       ownedHeroes: nextOwned,
       shards: nextShards,
       duplicates: nextDupes,
-      formation: nextFormation,
       gacha: {
         advPity,
         factionPity: facPity,
@@ -343,10 +414,12 @@ export const App: React.FC = () => {
     return results;
   };
 
-  // ==================== HERO PROGRESSION, L3 CHEST, DEVIL FRUIT, SOUL REFINE & SKIN ====================
-  const handleOpenL3Chest = (chosenHeroId: string) => {
-    if (save.resources.l3Chests <= 0) {
-      notify('Không còn Rương L3 Tự Chọn! Hãy nhập mã BAKHITUDO để nhận 15 Rương!');
+  // ==================== CHESTS (L1/L2/L3), SHARDS, FORGE, FUSION & ALTAR ====================
+  const handleOpenSelectChest = (tier: 'L1' | 'L2' | 'L3', chosenHeroId: string) => {
+    const field =
+      tier === 'L1' ? 'l1Chests' : tier === 'L2' ? 'l2Chests' : ('l3Chests' as const);
+    if (save.resources[field] <= 0) {
+      notify(`Không còn Rương ${tier}!`);
       return;
     }
     const heroMap = getHeroMap(save.customHeroes);
@@ -355,249 +428,150 @@ export const App: React.FC = () => {
 
     soundEngine.playGachaOpen(tpl.rarity);
     setSave((prev) => {
-      const alreadyOwned = Boolean(prev.ownedHeroes[chosenHeroId]);
+      const already = Boolean(prev.ownedHeroes[chosenHeroId]);
       return {
         ...prev,
         resources: {
           ...prev.resources,
-          l3Chests: Math.max(0, prev.resources.l3Chests - 1),
+          [field]: Math.max(0, prev.resources[field] - 1),
         },
-        ownedHeroes: alreadyOwned
+        ownedHeroes: already
           ? prev.ownedHeroes
-          : {
-              ...prev.ownedHeroes,
-              [chosenHeroId]: makeDefaultOwnedHero(chosenHeroId, 1, 5),
-            },
-        shards: alreadyOwned
-          ? {
-              ...prev.shards,
-              [chosenHeroId]: (prev.shards[chosenHeroId] ?? 0) + 100,
-            }
+          : { ...prev.ownedHeroes, [chosenHeroId]: makeDefaultOwnedHero(chosenHeroId, 1, 5) },
+        shards: already
+          ? { ...prev.shards, [chosenHeroId]: (prev.shards[chosenHeroId] ?? 0) + 100 }
           : prev.shards,
       };
     });
-    notify(
-      save.ownedHeroes[chosenHeroId]
-        ? `Mở Rương L3: +100 Mảnh 【${tpl.name}】!`
-        : `Mở Rương L3: Đã triệu tập 【${tpl.name}】 (${tpl.rarity} • 5★)!`
-    );
+    notify(`Mở Rương ${tier}: Nhận 【${tpl.name}】!`);
   };
 
-  const handleSoulRefineHero = (heroId: string) => {
-    const owned = save.ownedHeroes[heroId];
-    if (!owned) return;
-    const curLv = owned.soulRefineLevel ?? 0;
-    if (curLv >= 5) return;
-    const cost = getSoulRefineCost(curLv);
-    if (
-      save.resources.soulRefineStones < cost.soulRefineStones ||
-      save.resources.beli < cost.beli
-    ) {
-      notify('Không đủ Đá Luyện Hồn hoặc Beli!');
-      return;
-    }
+  const handleCombineHeroShards = (heroId: string, reqShards: number) => {
+    const cur = save.shards[heroId] ?? 0;
+    if (cur < reqShards) return;
+    const heroMap = getHeroMap(save.customHeroes);
+    const tpl = heroMap[heroId];
+    if (!tpl) return;
 
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      resources: {
-        ...prev.resources,
-        beli: prev.resources.beli - cost.beli,
-        soulRefineStones: prev.resources.soulRefineStones - cost.soulRefineStones,
-      },
-      ownedHeroes: {
-        ...prev.ownedHeroes,
-        [heroId]: {
-          ...owned,
-          soulRefineLevel: curLv + 1,
-          spentBeli: owned.spentBeli + cost.beli,
-          spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + cost.soulRefineStones,
-        },
-      },
-    }));
-    notify(
-      curLv + 1 === 5
-        ? 'Luyện Hồn Cấp 5! Đã mở khóa hiệu ứng ẩn 【Tuyệt Kỹ Xuyên Bất Tử】!'
-        : curLv + 1 === 3
-          ? 'Luyện Hồn Cấp 3! Mở hiệu ứng ẩn 【+1 Mục Tiêu & +15% Xuyên Giáp】!'
-          : `Đột phá Luyện Hồn lên Cấp ${curLv + 1}/5!`
-    );
-  };
-
-  const handleEquipDevilFruit = (heroId: string, fruitUid: string | null) => {
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      devilFruits: prev.devilFruits.map((df) => {
-        if (fruitUid && df.uid === fruitUid) {
-          return { ...df, equippedHeroId: heroId };
-        }
-        if (df.equippedHeroId === heroId && df.uid !== fruitUid) {
-          return { ...df, equippedHeroId: null };
-        }
-        return df;
-      }),
-    }));
-    notify(fruitUid ? 'Đã gắn Trái Ác Quỷ cho tướng!' : 'Đã tháo Trái Ác Quỷ.');
-  };
-
-  const handleEnhanceDevilFruit = (fruitUid: string) => {
-    const target = save.devilFruits.find((f) => f.uid === fruitUid);
-    if (!target || target.level >= 20) return;
-    const cost = getDevilFruitEnhanceCost(target.level);
-    if (save.resources.beli < cost.beli || save.resources.hakiStones < cost.hakiStones) {
-      notify('Không đủ Beli hoặc Đá Haki để cường hóa Trái Ác Quỷ!');
-      return;
-    }
-
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      resources: {
-        ...prev.resources,
-        beli: prev.resources.beli - cost.beli,
-        hakiStones: prev.resources.hakiStones - cost.hakiStones,
-      },
-      devilFruits: prev.devilFruits.map((f) =>
-        f.uid === fruitUid ? { ...f, level: f.level + 1 } : f
-      ),
-    }));
-    notify(`Cường hóa ${DEVIL_FRUIT_MAP[target.templateId].name} lên +${target.level + 1}/20!`);
-  };
-
-  const handleRollNewDevilFruit = () => {
-    if (save.resources.diamonds < 800) {
-      notify('Cần 800 Kim Cương để Tầm Bảo Trái Ác Quỷ!');
-      return;
-    }
-    const picked =
-      DEVIL_FRUIT_TEMPLATES[Math.floor(Math.random() * DEVIL_FRUIT_TEMPLATES.length)];
-    const created: OwnedDevilFruit = {
-      uid: `df_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      templateId: picked.id,
-      level: 1,
-      equippedHeroId: null,
-    };
-    soundEngine.playGachaOpen(picked.rarity);
-    setSave((prev) => ({
-      ...prev,
-      resources: { ...prev.resources, diamonds: prev.resources.diamonds - 800 },
-      devilFruits: [created, ...prev.devilFruits],
-    }));
-    notify(`Nhận Trái Ác Quỷ: 【${picked.name}】 (${picked.rarity})!`);
-  };
-
-  const handleUnlockOrEquipSkin = (heroId: string, skinId: string | null) => {
-    const owned = save.ownedHeroes[heroId];
-    if (!owned) return;
-
-    if (!skinId) {
-      soundEngine.playClick();
-      setSave((prev) => ({
+    soundEngine.playGachaOpen(tpl.rarity);
+    setSave((prev) => {
+      const already = Boolean(prev.ownedHeroes[heroId]);
+      return {
         ...prev,
-        ownedHeroes: {
-          ...prev.ownedHeroes,
-          [heroId]: { ...owned, equippedSkinId: null },
-        },
-      }));
-      notify('Đã chuyển về ngoại hình nguyên bản.');
+        shards: { ...prev.shards, [heroId]: cur - reqShards },
+        ownedHeroes: already
+          ? prev.ownedHeroes
+          : {
+              ...prev.ownedHeroes,
+              [heroId]: makeDefaultOwnedHero(heroId, 1, tpl.initialStars ?? 5),
+            },
+        duplicates: already
+          ? { ...prev.duplicates, [heroId]: (prev.duplicates[heroId] ?? 0) + 1 }
+          : prev.duplicates,
+      };
+    });
+    notify(`Ghép mảnh thành công: Triệu hồi 【${tpl.name}】!`);
+  };
+
+  const handleCraftTreasure = (treasureId: NamedTreasureId) => {
+    if (save.ownedTreasures.includes(treasureId) || save.resources.treasureStones < 60) return;
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      resources: { ...prev.resources, treasureStones: prev.resources.treasureStones - 60 },
+      ownedTreasures: [...prev.ownedTreasures, treasureId],
+    }));
+    notify('Đã chế tạo Bảo Vật Hải Tặc thành công!');
+  };
+
+  const handleFuseThreeGears = (fromRarity: Rarity, toRarity: Rarity, allAtOnce: boolean) => {
+    const costPer =
+      fromRarity === 'B'
+        ? 15000
+        : fromRarity === 'A'
+          ? 35000
+          : fromRarity === 'SS'
+            ? 85000
+            : 180000;
+
+    const matchesPool = (r: Rarity) =>
+      fromRarity === 'B'
+        ? r === 'B' || r === 'C'
+        : fromRarity === 'A'
+          ? r === 'A' || r === 'S'
+          : fromRarity === 'SS'
+            ? r === 'SS' || r === 'SS+'
+            : r === 'UR' || r === 'SSS';
+
+    const unequipped = save.equipment.filter(
+      (e) => !e.equippedHeroId && matchesPool(e.rarity)
+    );
+    const maxCrafts = Math.min(
+      Math.floor(unequipped.length / 3),
+      Math.floor(save.resources.beli / costPer)
+    );
+    const crafts = allAtOnce ? maxCrafts : Math.min(1, maxCrafts);
+    if (crafts <= 0) {
+      notify('Không đủ 3 trang bị rảnh hoặc Beli!');
       return;
     }
 
-    const skin = SKIN_MAP[skinId];
-    if (!skin) return;
-    const isUnlocked = skin.unlockDiamonds === 0 || save.unlockedSkins.includes(skinId);
+    const consumedUids = new Set(unequipped.slice(0, crafts * 3).map((e) => e.uid));
+    const newlyForged = Array.from({ length: crafts }).map(() =>
+      createForgedEquipment(toRarity)
+    );
 
-    if (!isUnlocked) {
-      if (save.resources.diamonds < skin.unlockDiamonds) {
-        notify(`Cần ${skin.unlockDiamonds} Kim Cương để mở Skin này!`);
-        return;
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      resources: { ...prev.resources, beli: prev.resources.beli - crafts * costPer },
+      equipment: [
+        ...newlyForged,
+        ...prev.equipment.filter((e) => !consumedUids.has(e.uid)),
+      ],
+    }));
+    notify(`Lò Rèn thành công: Ghép ra ${crafts} trang bị phẩm 【${toRarity}】!`);
+  };
+
+  const handleSacrificeByStars = (heroIds: string[]) => {
+    if (heroIds.length === 0) return;
+    const heroMap = getHeroMap(save.customHeroes);
+    let addSouls = 0;
+    let addStones = 0;
+    for (const id of heroIds) {
+      const tpl = heroMap[id];
+      addSouls += tpl ? RARITY_META[tpl.rarity].soulDecompose : 50;
+      addStones += 45;
+    }
+
+    soundEngine.playUpgrade();
+    setSave((prev) => {
+      const nextOwned = { ...prev.ownedHeroes };
+      let refundBeli = 0;
+      let refundExp = 0;
+      for (const id of heroIds) {
+        if (nextOwned[id] && !prev.formation.includes(id) && !nextOwned[id].locked) {
+          refundBeli += nextOwned[id].spentBeli;
+          refundExp += nextOwned[id].spentExp;
+          delete nextOwned[id];
+        }
       }
-      soundEngine.playUpgrade();
-      setSave((prev) => ({
+      return {
         ...prev,
+        ownedHeroes: nextOwned,
         resources: {
           ...prev.resources,
-          diamonds: prev.resources.diamonds - skin.unlockDiamonds,
+          pirateSouls: prev.resources.pirateSouls + addSouls,
+          breakStones: prev.resources.breakStones + addStones,
+          beli: prev.resources.beli + refundBeli,
+          heroExp: prev.resources.heroExp + refundExp,
         },
-        unlockedSkins: [...prev.unlockedSkins, skinId],
-        ownedHeroes: {
-          ...prev.ownedHeroes,
-          [heroId]: { ...owned, equippedSkinId: skinId },
-        },
-      }));
-      notify(`Đã mở khóa & trang bị Skin 【${skin.name}】!`);
-      return;
-    }
-
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      ownedHeroes: {
-        ...prev.ownedHeroes,
-        [heroId]: { ...owned, equippedSkinId: skinId },
-      },
-    }));
-    notify(`Đã mặc Skin 【${skin.name}】 (đổi ngoại hình 2.5D & hoạt cảnh Nộ)!`);
+      };
+    });
+    notify(`Huyết Tế thành công: +${addSouls} Đá Huyết Tế & +${addStones} Đá Đột Phá!`);
   };
 
-  const handleUnlockOrUpgradePet = (petId: PetId) => {
-    const pet = PET_MAP[petId];
-    const curLv = save.pets.unlockedLevels[petId] ?? 0;
-    if (curLv >= 20) return;
-
-    if (curLv === 0) {
-      if (save.resources.diamonds < pet.unlockDiamonds) {
-        notify(`Cần ${pet.unlockDiamonds.toLocaleString('vi-VN')} Kim Cương!`);
-        return;
-      }
-      soundEngine.playUpgrade();
-      setSave((prev) => ({
-        ...prev,
-        resources: {
-          ...prev.resources,
-          diamonds: prev.resources.diamonds - pet.unlockDiamonds,
-        },
-        pets: {
-          activePetId: petId,
-          unlockedLevels: {
-            ...prev.pets.unlockedLevels,
-            [petId]: 1,
-          },
-        },
-      }));
-      notify(`Đã thu phục Thú Cưng 【${pet.name}】!`);
-      return;
-    }
-
-    const cost = getPetUpgradeCost(curLv);
-    if (
-      save.resources.beli < cost.beli ||
-      save.resources.soulRefineStones < cost.soulRefineStones
-    ) {
-      notify('Không đủ Beli hoặc Đá Luyện Hồn để nâng cấp Pet!');
-      return;
-    }
-
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      resources: {
-        ...prev.resources,
-        beli: prev.resources.beli - cost.beli,
-        soulRefineStones: prev.resources.soulRefineStones - cost.soulRefineStones,
-      },
-      pets: {
-        ...prev.pets,
-        unlockedLevels: {
-          ...prev.pets.unlockedLevels,
-          [petId]: curLv + 1,
-        },
-      },
-    }));
-    notify(`Nâng cấp ${pet.name} lên Lv.${curLv + 1}!`);
-  };
-
+  // ==================== HERO 5-TAB UPGRADES, TALENT BOOK & VOID IMPRINT ====================
   const handleLevelUpHero = (heroId: string, times: number) => {
     const owned = save.ownedHeroes[heroId];
     if (!owned) return;
@@ -671,22 +645,62 @@ export const App: React.FC = () => {
         },
       },
     }));
-    notify(`Đột phá thành công lên Bậc +${owned.ascension + 1}!`);
+    notify(`Đột phá Phẩm lên +${owned.ascension + 1}!`);
   };
 
-  const handleStarUpHero = (heroId: string) => {
+  const handleStarUpHero = (heroId: string, preferPuppet = true) => {
     const owned = save.ownedHeroes[heroId];
-    if (!owned || owned.stars >= 15) return;
-    const cost = getStarUpCost(owned.stars);
-    const ownShards = save.shards[heroId] ?? 0;
-    const uniShards = save.resources.universalShards;
+    const heroMap = getHeroMap(save.customHeroes);
+    const tpl = heroMap[heroId];
+    if (!owned || !tpl || owned.stars >= 15) return;
 
+    const cost = getStarUpCost(owned.stars);
     if (
-      ownShards + uniShards < cost.shards ||
       save.resources.beli < cost.beli ||
       save.resources.breakStones < cost.breakStones
     ) {
-      notify('Không đủ Mảnh Tướng, Beli hoặc Đá Đột Phá!');
+      notify('Không đủ Beli hoặc Đá Đột Phá!');
+      return;
+    }
+
+    // Option A: Use Phôi Hình Nhân Lính Chì
+    if (preferPuppet) {
+      const afterPuppets = consumeUsablePuppets(
+        save.puppets,
+        tpl.faction,
+        cost.puppetStarReq,
+        cost.puppetCountReq
+      );
+      if (afterPuppets) {
+        const nextStars = owned.stars + 1;
+        soundEngine.playUpgrade();
+        setSave((prev) => ({
+          ...prev,
+          puppets: afterPuppets,
+          resources: {
+            ...prev.resources,
+            beli: prev.resources.beli - cost.beli,
+            breakStones: prev.resources.breakStones - cost.breakStones,
+          },
+          ownedHeroes: {
+            ...prev.ownedHeroes,
+            [heroId]: { ...owned, stars: nextStars },
+          },
+        }));
+        notify(
+          `Dùng Phôi Lính Chì ${cost.puppetStarReq}★ thức tỉnh 【${tpl.name}】 lên ${formatStarLabel(nextStars)}!`
+        );
+        return;
+      }
+    }
+
+    // Option B: Fallback to Hero Shards + Universal Shards
+    const ownShards = save.shards[heroId] ?? 0;
+    const uniShards = save.resources.universalShards;
+    if (ownShards + uniShards < cost.shards) {
+      notify(
+        `Cần 1 Phôi Lính Chì ${cost.puppetStarReq}★ hoặc ${cost.shards} Mảnh Tướng để thức tỉnh!`
+      );
       return;
     }
 
@@ -703,19 +717,186 @@ export const App: React.FC = () => {
         breakStones: prev.resources.breakStones - cost.breakStones,
         universalShards: prev.resources.universalShards - useUni,
       },
-      shards: {
-        ...prev.shards,
-        [heroId]: ownShards - useOwn,
+      shards: { ...prev.shards, [heroId]: ownShards - useOwn },
+      ownedHeroes: {
+        ...prev.ownedHeroes,
+        [heroId]: { ...owned, stars: nextStars },
+      },
+    }));
+    notify(`Thức tỉnh 【${tpl.name}】 lên ${formatStarLabel(nextStars)}!`);
+  };
+
+  const handleConvertHeroRandom = (heroId: string) => {
+    const owned = save.ownedHeroes[heroId];
+    const heroMap = getHeroMap(save.customHeroes);
+    const tpl = heroMap[heroId];
+    if (!owned || !tpl) return;
+    if (save.resources.diamonds < 200) {
+      notify('Cần 200 Kim Cương để Đổi Tướng cùng Hệ!');
+      return;
+    }
+    const candidates = getAllHeroes(save.customHeroes).filter(
+      (h) => h.faction === tpl.faction && h.rarity === tpl.rarity && h.id !== heroId && !save.ownedHeroes[h.id]
+    );
+    if (candidates.length === 0) {
+      notify('Bạn đã sở hữu toàn bộ tướng cùng Hệ & Phẩm này!');
+      return;
+    }
+    const nextTpl = candidates[Math.floor(Math.random() * candidates.length)];
+    soundEngine.playGachaOpen(nextTpl.rarity);
+    setSave((prev) => {
+      const nextOwned = { ...prev.ownedHeroes };
+      delete nextOwned[heroId];
+      nextOwned[nextTpl.id] = { ...owned, heroId: nextTpl.id, equippedSkinId: null };
+      return {
+        ...prev,
+        resources: { ...prev.resources, diamonds: prev.resources.diamonds - 200 },
+        ownedHeroes: nextOwned,
+        formation: prev.formation.map((id) => (id === heroId ? nextTpl.id : id)),
+      };
+    });
+    setInspectHeroId(nextTpl.id);
+    notify(`Đổi Tướng thành công sang 【${nextTpl.name}】!`);
+  };
+
+  const handleUpdateTalentBook = (
+    heroId: string,
+    action:
+      | { kind: 'BRANCH'; branch: TalentBookBranch }
+      | { kind: 'PAGE1_NODE'; nodeIdx: 0 | 1 | 2 }
+      | { kind: 'PAGE2_SKILL'; skillIdx: 0 | 1 | 2 }
+      | { kind: 'PAGE2_UPGRADE' }
+  ) => {
+    const owned = save.ownedHeroes[heroId];
+    if (!owned) return;
+    const tb = owned.talentBook ?? makeDefaultTalentBook();
+
+    if (action.kind === 'BRANCH') {
+      soundEngine.playClick();
+      setSave((prev) => ({
+        ...prev,
+        ownedHeroes: {
+          ...prev.ownedHeroes,
+          [heroId]: { ...owned, talentBook: { ...tb, branch: action.branch } },
+        },
+      }));
+      return;
+    }
+
+    if (action.kind === 'PAGE2_SKILL') {
+      soundEngine.playClick();
+      setSave((prev) => ({
+        ...prev,
+        ownedHeroes: {
+          ...prev.ownedHeroes,
+          [heroId]: { ...owned, talentBook: { ...tb, page2EquippedSkillIdx: action.skillIdx } },
+        },
+      }));
+      notify('Đã gắn Tuyệt Kỹ Sách Thiên Phú!');
+      return;
+    }
+
+    const stoneCost = action.kind === 'PAGE1_NODE' ? 30 : 50;
+    if (save.resources.breakStones < stoneCost) {
+      notify(`Cần ${stoneCost} Đá Đột Phá!`);
+      return;
+    }
+
+    soundEngine.playUpgrade();
+    const nextLevels: [number, number, number] = [...tb.page1Levels] as [number, number, number];
+    let nextP2Lv = tb.page2Level;
+    if (action.kind === 'PAGE1_NODE') {
+      if (nextLevels[action.nodeIdx] >= 10) return;
+      nextLevels[action.nodeIdx] += 1;
+    } else {
+      if (nextP2Lv >= 10) return;
+      nextP2Lv += 1;
+    }
+
+    setSave((prev) => ({
+      ...prev,
+      resources: { ...prev.resources, breakStones: prev.resources.breakStones - stoneCost },
+      ownedHeroes: {
+        ...prev.ownedHeroes,
+        [heroId]: {
+          ...owned,
+          spentStones: owned.spentStones + stoneCost,
+          talentBook: {
+            ...tb,
+            page1Levels: nextLevels,
+            page2Level: nextP2Lv,
+          },
+        },
+      },
+    }));
+  };
+
+  const handleUpgradeVoidImprintNode = (
+    heroId: string,
+    node: 'atkNode' | 'defNode' | 'powerNode' | 'windNode' | 'coreV'
+  ) => {
+    const owned = save.ownedHeroes[heroId];
+    const heroMap = getHeroMap(save.customHeroes);
+    const tpl = heroMap[heroId];
+    if (!owned || !tpl) return;
+    const vi = owned.voidImprint ?? makeDefaultVoidImprint();
+
+    if (node === 'coreV') {
+      if (vi.coreVLevel >= 4) return;
+      const nextV = (vi.coreVLevel + 1) as 1 | 2 | 3 | 4;
+      const soulCost = VOID_CORE_V_DESCRIPTIONS[nextV].soulStoneCost;
+      if (save.resources.soulRefineStones < soulCost) {
+        notify(`Cần ${soulCost} Đá Luyện Hồn để mở Ấn Ký Lõi V${nextV}!`);
+        return;
+      }
+      const afterPuppet = consumeAnyTenStarPuppet(save.puppets, tpl.faction);
+      if (!afterPuppet) {
+        notify('Cần 1 Phôi Lính Chì 10★ để đột phá Ấn Ký Lõi V1–V4!');
+        return;
+      }
+
+      soundEngine.playGachaOpen('SP');
+      setSave((prev) => ({
+        ...prev,
+        puppets: afterPuppet,
+        resources: {
+          ...prev.resources,
+          soulRefineStones: prev.resources.soulRefineStones - soulCost,
+        },
+        ownedHeroes: {
+          ...prev.ownedHeroes,
+          [heroId]: {
+            ...owned,
+            soulRefineLevel: Math.max(owned.soulRefineLevel ?? 0, nextV >= 4 ? 5 : nextV + 1),
+            spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + soulCost,
+            voidImprint: { ...vi, coreVLevel: nextV },
+          },
+        },
+      }));
+      notify(`Khai mở thành công 【Ấn Ký Lõi V${nextV}】 bằng Lính Chì 10★!`);
+      return;
+    }
+
+    const max = node === 'atkNode' || node === 'defNode' ? 30 : 10;
+    const cost = node === 'atkNode' || node === 'defNode' ? 8 : 15;
+    if (vi[node] >= max || save.resources.soulRefineStones < cost) return;
+
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      resources: {
+        ...prev.resources,
+        soulRefineStones: prev.resources.soulRefineStones - cost,
       },
       ownedHeroes: {
         ...prev.ownedHeroes,
         [heroId]: {
           ...owned,
-          stars: nextStars,
+          spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + cost,
+          voidImprint: { ...vi, [node]: vi[node] + 1 },
         },
       },
     }));
-    notify(`Tiến hóa thành công lên ${formatStarLabel(nextStars)}!`);
   };
 
   const handleSelectETalent = (
@@ -731,10 +912,7 @@ export const App: React.FC = () => {
         ...prev.ownedHeroes,
         [heroId]: {
           ...owned,
-          eTalents: {
-            ...owned.eTalents,
-            [tier]: optionIdx,
-          },
+          eTalents: { ...owned.eTalents, [tier]: optionIdx },
         },
       },
     }));
@@ -806,12 +984,15 @@ export const App: React.FC = () => {
 
   const handleQuickEquipHero = (heroId: string) => {
     const rankScore: Record<Rarity, number> = {
-      S: 1,
-      SS: 2,
-      'SS+': 3,
-      SSS: 4,
-      UR: 5,
-      SP: 6,
+      C: 1,
+      B: 2,
+      A: 3,
+      S: 4,
+      SS: 5,
+      'SS+': 6,
+      SSS: 7,
+      UR: 8,
+      SP: 9,
     };
     const slots: EquipSlot[] = ['WEAPON', 'CLOAK', 'RING', 'BOOTS'];
     const nextEq = save.equipment.map((e) => ({ ...e }));
@@ -845,7 +1026,7 @@ export const App: React.FC = () => {
       setSave((prev) => ({ ...prev, equipment: nextEq }));
       notify('Đã trang bị nhanh bộ đồ mạnh nhất!');
     } else {
-      notify('Chưa có trang bị rảnh rỗi tốt hơn trong kho.');
+      notify('Chưa có trang bị rảnh tốt hơn trong kho.');
     }
   };
 
@@ -857,7 +1038,7 @@ export const App: React.FC = () => {
         e.equippedHeroId === heroId ? { ...e, equippedHeroId: null } : e
       ),
     }));
-    notify('Đã tháo toàn bộ trang bị.');
+    notify('Đã gỡ toàn bộ trang bị.');
   };
 
   const handleEnhanceEquipment = (equipUid: string) => {
@@ -908,43 +1089,120 @@ export const App: React.FC = () => {
           ...makeDefaultOwnedHero(heroId, 1, owned.stars),
           eTalents: owned.eTalents,
           equippedSkinId: owned.equippedSkinId,
+          locked: owned.locked,
+          favorite: owned.favorite,
         },
       },
     }));
-    notify('Tái sinh thành công! Hoàn trả 100% tài nguyên & Đá Luyện Hồn.');
+    notify('Hoàn trả 100% Beli, Đá EXP, Đá ĐP, Trang bị, Bảo vật & Đá Luyện Hồn!');
   };
 
-  const handleDecomposeDuplicates = (heroId: string) => {
-    const heroMap = getHeroMap(save.customHeroes);
-    const tpl = heroMap[heroId];
-    if (!tpl) return;
+  const handleEquipDevilFruit = (heroId: string, fruitUid: string | null) => {
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      devilFruits: prev.devilFruits.map((df) => {
+        if (fruitUid && df.uid === fruitUid) return { ...df, equippedHeroId: heroId };
+        if (df.equippedHeroId === heroId && df.uid !== fruitUid) {
+          return { ...df, equippedHeroId: null };
+        }
+        return df;
+      }),
+    }));
+    notify(fruitUid ? 'Đã gắn Trái Ác Quỷ!' : 'Đã tháo Trái Ác Quỷ.');
+  };
 
-    const dupes = save.duplicates[heroId] ?? 0;
-    const sh = save.shards[heroId] ?? 0;
-    if (dupes <= 0 && sh < 40) return;
+  const handleEnhanceDevilFruit = (fruitUid: string) => {
+    const target = save.devilFruits.find((f) => f.uid === fruitUid);
+    if (!target || target.level >= 20) return;
+    const cost = getDevilFruitEnhanceCost(target.level);
+    if (save.resources.beli < cost.beli || save.resources.hakiStones < cost.hakiStones) {
+      notify('Không đủ Beli hoặc Đá Haki!');
+      return;
+    }
 
-    const soulAdd = RARITY_META[tpl.rarity].soulDecompose;
     soundEngine.playUpgrade();
     setSave((prev) => ({
       ...prev,
       resources: {
         ...prev.resources,
-        pirateSouls: prev.resources.pirateSouls + soulAdd,
-        breakStones: prev.resources.breakStones + 35,
+        beli: prev.resources.beli - cost.beli,
+        hakiStones: prev.resources.hakiStones - cost.hakiStones,
       },
-      duplicates: {
-        ...prev.duplicates,
-        [heroId]: dupes > 0 ? dupes - 1 : 0,
-      },
-      shards: {
-        ...prev.shards,
-        [heroId]: dupes > 0 ? sh : Math.max(0, sh - 40),
-      },
+      devilFruits: prev.devilFruits.map((f) =>
+        f.uid === fruitUid ? { ...f, level: f.level + 1 } : f
+      ),
     }));
-    notify(`Phân giải nhận +${soulAdd} Hồn Hải Tặc & +35 Đá Đột Phá!`);
+    notify(`Cường hóa ${DEVIL_FRUIT_MAP[target.templateId].name} lên +${target.level + 1}/20!`);
   };
 
-  // ==================== HARBOR BUILDINGS ====================
+  const handleRollNewDevilFruit = () => {
+    if (save.resources.diamonds < 800) {
+      notify('Cần 800 Kim Cương!');
+      return;
+    }
+    const picked =
+      DEVIL_FRUIT_TEMPLATES[Math.floor(Math.random() * DEVIL_FRUIT_TEMPLATES.length)];
+    const created: OwnedDevilFruit = {
+      uid: `df_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      templateId: picked.id,
+      level: 1,
+      equippedHeroId: null,
+    };
+    soundEngine.playGachaOpen(picked.rarity);
+    setSave((prev) => ({
+      ...prev,
+      resources: { ...prev.resources, diamonds: prev.resources.diamonds - 800 },
+      devilFruits: [created, ...prev.devilFruits],
+    }));
+    notify(`Nhận Trái Ác Quỷ: 【${picked.name}】!`);
+  };
+
+  const handleUnlockOrEquipSkin = (heroId: string, skinId: string | null) => {
+    const owned = save.ownedHeroes[heroId];
+    if (!owned) return;
+
+    if (!skinId) {
+      soundEngine.playClick();
+      setSave((prev) => ({
+        ...prev,
+        ownedHeroes: { ...prev.ownedHeroes, [heroId]: { ...owned, equippedSkinId: null } },
+      }));
+      return;
+    }
+
+    const skin = SKIN_MAP[skinId];
+    if (!skin) return;
+    const isUnlocked = skin.unlockDiamonds === 0 || save.unlockedSkins.includes(skinId);
+
+    if (!isUnlocked) {
+      if (save.resources.diamonds < skin.unlockDiamonds) {
+        notify(`Cần ${skin.unlockDiamonds} Kim Cương!`);
+        return;
+      }
+      soundEngine.playUpgrade();
+      setSave((prev) => ({
+        ...prev,
+        resources: {
+          ...prev.resources,
+          diamonds: prev.resources.diamonds - skin.unlockDiamonds,
+        },
+        unlockedSkins: [...prev.unlockedSkins, skinId],
+        ownedHeroes: { ...prev.ownedHeroes, [heroId]: { ...owned, equippedSkinId: skinId } },
+      }));
+      notify(`Đã mở & mặc Skin 【${skin.name}】!`);
+      return;
+    }
+
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      ownedHeroes: { ...prev.ownedHeroes, [heroId]: { ...owned, equippedSkinId: skinId } },
+    }));
+    notify(`Đã mặc Skin 【${skin.name}】!`);
+  };
+
+  // ==================== SHIPS, PETS, SHOP, EVENTS, MAIL & DISPATCH ====================
   const handleUnlockOrUpgradeShip = (shipId: WarshipId) => {
     const ship = WARSHIP_MAP[shipId];
     const lv = save.ships.unlockedLevels[shipId] ?? 0;
@@ -954,11 +1212,8 @@ export const App: React.FC = () => {
         ? { beli: ship.unlockBeli, shipStones: ship.unlockShipStones }
         : getShipUpgradeCost(lv);
 
-    if (
-      save.resources.beli < cost.beli ||
-      save.resources.shipStones < cost.shipStones
-    ) {
-      notify('Không đủ Beli hoặc Đá Tàu Chiến!');
+    if (save.resources.beli < cost.beli || save.resources.shipStones < cost.shipStones) {
+      notify('Không đủ Beli hoặc Đá Tàu!');
       return;
     }
 
@@ -972,17 +1227,136 @@ export const App: React.FC = () => {
       },
       ships: {
         activeShipId: lv === 0 ? shipId : prev.ships.activeShipId,
-        unlockedLevels: {
-          ...prev.ships.unlockedLevels,
-          [shipId]: lv + 1,
-        },
+        unlockedLevels: { ...prev.ships.unlockedLevels, [shipId]: lv + 1 },
       },
     }));
-    notify(
-      lv === 0
-        ? `Đã đóng thành công chiến hạm 【${ship.name}】!`
-        : `Nâng cấp ${ship.name} lên Lv.${lv + 1}!`
-    );
+    notify(`Nâng cấp Chiến Hạm 【${ship.name}】 thành công!`);
+  };
+
+  const handleUnlockOrUpgradePet = (petId: PetId) => {
+    const pet = PET_MAP[petId];
+    const curLv = save.pets.unlockedLevels[petId] ?? 0;
+    if (curLv >= 20) return;
+
+    if (curLv === 0) {
+      if (save.resources.diamonds < pet.unlockDiamonds) {
+        notify(`Cần ${pet.unlockDiamonds} Kim Cương!`);
+        return;
+      }
+      soundEngine.playUpgrade();
+      setSave((prev) => ({
+        ...prev,
+        resources: { ...prev.resources, diamonds: prev.resources.diamonds - pet.unlockDiamonds },
+        pets: {
+          activePetId: petId,
+          unlockedLevels: { ...prev.pets.unlockedLevels, [petId]: 1 },
+        },
+      }));
+      notify(`Đã thu phục 【${pet.name}】!`);
+      return;
+    }
+
+    const cost = getPetUpgradeCost(curLv);
+    if (
+      save.resources.beli < cost.beli ||
+      save.resources.soulRefineStones < cost.soulRefineStones
+    ) {
+      notify('Không đủ Beli hoặc Đá Luyện Hồn!');
+      return;
+    }
+
+    soundEngine.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      resources: {
+        ...prev.resources,
+        beli: prev.resources.beli - cost.beli,
+        soulRefineStones: prev.resources.soulRefineStones - cost.soulRefineStones,
+      },
+      pets: {
+        ...prev.pets,
+        unlockedLevels: { ...prev.pets.unlockedLevels, [petId]: curLv + 1 },
+      },
+    }));
+    notify(`Nâng cấp ${pet.name} lên Lv.${curLv + 1}!`);
+  };
+
+  const handleBuyShopOffer: Parameters<typeof HarborTab>[0]['onBuyShopOffer'] = (
+    currency,
+    cost,
+    grant,
+    label
+  ) => {
+    if ((save.resources[currency] ?? 0) < cost) {
+      notify('Không đủ tiền tệ để mua!');
+      return;
+    }
+    soundEngine.playUpgrade();
+    setSave((prev) => {
+      const nextOwned = { ...prev.ownedHeroes };
+      const nextShards = { ...prev.shards };
+      if (grant.heroId) {
+        if (nextOwned[grant.heroId]) {
+          nextShards[grant.heroId] = (nextShards[grant.heroId] ?? 0) + 50;
+        } else {
+          nextOwned[grant.heroId] = makeDefaultOwnedHero(grant.heroId, 1, 5);
+        }
+      }
+      const nextPuppets = { ...prev.puppets };
+      if (grant.puppet6Star) {
+        const k = getPuppetKey('ALL', 6);
+        nextPuppets[k] = (nextPuppets[k] ?? 0) + grant.puppet6Star;
+      }
+      if (grant.puppet10Star) {
+        const k = getPuppetKey('ALL', 10);
+        nextPuppets[k] = (nextPuppets[k] ?? 0) + grant.puppet10Star;
+      }
+      return {
+        ...prev,
+        ownedHeroes: nextOwned,
+        shards: nextShards,
+        puppets: nextPuppets,
+        resources: {
+          ...prev.resources,
+          [currency]: prev.resources[currency] - cost,
+          beerMugs: prev.resources.beerMugs + (grant.beerMugs ?? 0),
+          luffySandals: prev.resources.luffySandals + (grant.luffySandals ?? 0),
+          wheelCoins: prev.resources.wheelCoins + (grant.wheelCoins ?? 0),
+          breakStones: prev.resources.breakStones + (grant.breakStones ?? 0),
+          heroExp: prev.resources.heroExp + (grant.heroExp ?? 0),
+          soulRefineStones: prev.resources.soulRefineStones + (grant.soulRefineStones ?? 0),
+          treasureStones: prev.resources.treasureStones + (grant.treasureStones ?? 0),
+          l1Chests: prev.resources.l1Chests + (grant.l1Chests ?? 0),
+          l2Chests: prev.resources.l2Chests + (grant.l2Chests ?? 0),
+          l3Chests: prev.resources.l3Chests + (grant.l3Chests ?? 0),
+        },
+      };
+    });
+    notify(`Đã mua 【${label}】 tại Thương Hội Nami!`);
+  };
+
+  const handleRedeemGiftcode = (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
+    if (save.claimedGiftcodes.includes(code)) {
+      notify(`Mã Giftcode 【${code}】 đã được sử dụng!`);
+      return;
+    }
+    const allCodes = [...BUILTIN_GIFTCODES, ...save.customGiftcodes];
+    const found = allCodes.find((g) => g.code.toUpperCase() === code);
+    if (!found) {
+      notify(`Mã Giftcode 【${code}】 không tồn tại!`);
+      return;
+    }
+
+    soundEngine.playGachaOpen('SP');
+    setSave((prev) => {
+      const updated = applyGiftRewardBundle(prev, found.rewards);
+      return {
+        ...updated,
+        claimedGiftcodes: [...prev.claimedGiftcodes, code],
+      };
+    });
+    notify(`Đổi mã 【${code}】 thành công!`);
   };
 
   const handleSpinWheel = (tier: 'NORMAL' | 'SUPER', count: 1 | 5): string[] => {
@@ -999,31 +1373,21 @@ export const App: React.FC = () => {
 
     for (let i = 0; i < count; i++) {
       const r = Math.random();
-      if (r < 0.14) {
+      if (r < 0.2) {
         const amt = Math.round(15 * mult);
         resCopy.universalShards += amt;
-        logs.push(`+${amt} Mảnh Tướng Vạn Năng`);
-      } else if (r < 0.28) {
-        if (tier === 'SUPER') {
-          resCopy.luffySandals += 3;
-          logs.push('+3 Dép Luffy Triệu Tập Hệ');
-        } else {
-          resCopy.beerMugs += 1;
-          logs.push('+1 Thùng Bia Cao Cấp');
-        }
-      } else if (r < 0.45) {
+        logs.push(`+${amt} Mảnh Vạn Năng`);
+      } else if (r < 0.4) {
+        resCopy.luffySandals += tier === 'SUPER' ? 3 : 1;
+        logs.push(`+${tier === 'SUPER' ? 3 : 1} Dép Luffy`);
+      } else if (r < 0.65) {
         const kc = Math.round(250 * mult);
         resCopy.diamonds += kc;
-        logs.push(`+${kc.toLocaleString('vi-VN')} Kim Cương`);
-      } else if (r < 0.65) {
-        const st = Math.round(25 * mult);
-        resCopy.treasureStones += st;
-        resCopy.soulRefineStones += Math.round(12 * mult);
-        logs.push(`+${st} Đá Bảo Vật & +${Math.round(12 * mult)} Đá Luyện Hồn`);
+        logs.push(`+${kc} Kim Cương`);
       } else {
-        const beli = Math.round(85000 * mult);
-        resCopy.beli += beli;
-        logs.push(`+${beli.toLocaleString('vi-VN')} Beli`);
+        const st = Math.round(18 * mult);
+        resCopy.soulRefineStones += st;
+        logs.push(`+${st} Đá Luyện Hồn`);
       }
     }
 
@@ -1033,13 +1397,10 @@ export const App: React.FC = () => {
 
   const handleUpgradeGuildTech = (cls: HeroClass, stat: 'hpLv' | 'atkLv' | 'spdLv') => {
     const cur = save.guildTech[cls]?.[stat] ?? 0;
-    if (cur >= 20) {
-      notify('Kỹ năng lớp này đã đạt cấp tối đa!');
-      return;
-    }
+    if (cur >= 20) return;
     const cost = stat === 'spdLv' ? 100 : 80;
     if (save.resources.guildCoins < cost) {
-      notify(`Cần ${cost} Xu Băng Hải Tặc!`);
+      notify(`Cần ${cost} Xu Hạm Đội!`);
       return;
     }
 
@@ -1049,197 +1410,16 @@ export const App: React.FC = () => {
       resources: { ...prev.resources, guildCoins: prev.resources.guildCoins - cost },
       guildTech: {
         ...prev.guildTech,
-        [cls]: {
-          ...prev.guildTech[cls],
-          [stat]: cur + 1,
-        },
+        [cls]: { ...prev.guildTech[cls], [stat]: cur + 1 },
       },
     }));
-    notify('Nâng cấp Học Viện Băng Hải Tặc thành công!');
+    notify('Nâng cấp Kỹ Năng Hạm Đội thành công!');
   };
 
-  const handleBuySoulHero = (heroId: string, soulCost: number) => {
-    if (save.resources.pirateSouls < soulCost) return;
-    soundEngine.playUpgrade();
-    setSave((prev) => {
-      const alreadyOwned = Boolean(prev.ownedHeroes[heroId]);
-      return {
-        ...prev,
-        resources: {
-          ...prev.resources,
-          pirateSouls: prev.resources.pirateSouls - soulCost,
-        },
-        ownedHeroes: alreadyOwned
-          ? prev.ownedHeroes
-          : { ...prev.ownedHeroes, [heroId]: makeDefaultOwnedHero(heroId, 1, 5) },
-        shards: alreadyOwned
-          ? { ...prev.shards, [heroId]: (prev.shards[heroId] ?? 0) + 50 }
-          : prev.shards,
-      };
-    });
-    notify('Đổi Hồn Hải Tặc thành công!');
-  };
-
-  const handleBuyMarketPack = (packId: 'BEER_5' | 'SANDAL_5' | 'WHEEL_5') => {
-    const map = {
-      BEER_5: { kc: 1100, field: 'beerMugs' as const, add: 5, label: '5 Thùng Bia' },
-      SANDAL_5: { kc: 2000, field: 'luffySandals' as const, add: 5, label: '5 Dép Luffy' },
-      WHEEL_5: { kc: 450, field: 'wheelCoins' as const, add: 5, label: '5 Xu Vòng Quay' },
-    };
-    const p = map[packId];
-    if (save.resources.diamonds < p.kc) {
-      notify('Không đủ Kim Cương!');
-      return;
-    }
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      resources: {
-        ...prev.resources,
-        diamonds: prev.resources.diamonds - p.kc,
-        [p.field]: prev.resources[p.field] + p.add,
-      },
-    }));
-    notify(`Đã mua ${p.label}!`);
-  };
-
-  const handleForgeGear = (rarity: Rarity) => {
-    if (rarity === 'SS') {
-      if (save.resources.beli < 35000) {
-        notify('Cần 35.000 Beli!');
-        return;
-      }
-      const forged = createForgedEquipment('SS');
-      soundEngine.playUpgrade();
-      setSave((prev) => ({
-        ...prev,
-        resources: { ...prev.resources, beli: prev.resources.beli - 35000 },
-        equipment: [forged, ...prev.equipment],
-      }));
-      notify(`Rèn thành công: 【${forged.name}】 (SS)!`);
-      return;
-    }
-
-    const kcCost = rarity === 'SP' ? 1800 : rarity === 'UR' ? 950 : 350;
-    if (save.resources.diamonds < kcCost) {
-      notify(`Cần ${kcCost} Kim Cương!`);
-      return;
-    }
-    const forged = createForgedEquipment(rarity);
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      resources: { ...prev.resources, diamonds: prev.resources.diamonds - kcCost },
-      equipment: [forged, ...prev.equipment],
-    }));
-    notify(`Rèn thành công: 【${forged.name}】 (${rarity})!`);
-  };
-
-  const handleRedeemGiftcode = (rawCode: string) => {
-    const code = rawCode.trim().toUpperCase();
-    if (save.claimedGiftcodes.includes(code)) {
-      notify(`Mã Giftcode 【${code}】 đã được sử dụng trước đó!`);
-      return;
-    }
-
-    const allCodes = [...BUILTIN_GIFTCODES, ...save.customGiftcodes];
-    const found = allCodes.find((g) => g.code.toUpperCase() === code);
-    if (!found) {
-      notify(`Mã Giftcode 【${code}】 không tồn tại!`);
-      return;
-    }
-
-    soundEngine.playGachaOpen('SP');
-    const rw = found.rewards;
-    setSave((prev) => {
-      const nextPets = {
-        ...prev.pets,
-        unlockedLevels: { ...prev.pets.unlockedLevels },
-      };
-      if (rw.unlockPetId) {
-        nextPets.unlockedLevels[rw.unlockPetId] = Math.max(
-          1,
-          nextPets.unlockedLevels[rw.unlockPetId] ?? 0
-        );
-        nextPets.activePetId = rw.unlockPetId;
-      }
-
-      const nextFruits = [...prev.devilFruits];
-      if (rw.grantDevilFruit) {
-        nextFruits.unshift({
-          uid: `df_gc_${Date.now()}`,
-          templateId: rw.grantDevilFruit.templateId,
-          level: rw.grantDevilFruit.level,
-          equippedHeroId: null,
-        });
-      }
-
-      const nextOwned = { ...prev.ownedHeroes };
-      const nextShards = { ...prev.shards };
-      if (rw.grantGoroseiShards) {
-        const goroseiIds = [
-          'gorosei_five',
-          'saturn_gyuki',
-          'mars_itsumade',
-          'warcury_fengxi',
-          'jupeter_worm',
-          'nusjuro_bakotsu',
-        ];
-        for (const gid of goroseiIds) {
-          if (!nextOwned[gid]) {
-            nextOwned[gid] = makeDefaultOwnedHero(gid, 1, 5);
-          }
-          nextShards[gid] = (nextShards[gid] ?? 0) + rw.grantGoroseiShards;
-        }
-      }
-
-      return {
-        ...prev,
-        claimedGiftcodes: [...prev.claimedGiftcodes, code],
-        ownedHeroes: nextOwned,
-        shards: nextShards,
-        pets: nextPets,
-        devilFruits: nextFruits,
-        resources: {
-          ...prev.resources,
-          beli: prev.resources.beli + (rw.beli ?? 0),
-          diamonds: prev.resources.diamonds + (rw.diamonds ?? 0),
-          heroExp: prev.resources.heroExp + (rw.heroExp ?? 0),
-          breakStones: prev.resources.breakStones + (rw.breakStones ?? 0),
-          beerMugs: prev.resources.beerMugs + (rw.beerMugs ?? 0),
-          luffySandals: prev.resources.luffySandals + (rw.luffySandals ?? 0),
-          wheelCoins: prev.resources.wheelCoins + (rw.wheelCoins ?? 0),
-          treasureStones: prev.resources.treasureStones + (rw.treasureStones ?? 0),
-          hakiStones: prev.resources.hakiStones + (rw.hakiStones ?? 0),
-          shipStones: prev.resources.shipStones + (rw.shipStones ?? 0),
-          universalShards: prev.resources.universalShards + (rw.universalShards ?? 0),
-          l3Chests: prev.resources.l3Chests + (rw.l3Chests ?? 0),
-          soulRefineStones: prev.resources.soulRefineStones + (rw.soulRefineStones ?? 0),
-        },
-      };
-    });
-    notify(`Đổi mã 【${code}】 thành công! Đã nhận trọn gói quà Bản Mở Rộng!`);
-  };
-
-  const handleClaimQuest = (questId: string, diamondReward: number, beerReward: number) => {
-    if (save.claimedQuests.includes(questId)) return;
-    soundEngine.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      claimedQuests: [...prev.claimedQuests, questId],
-      resources: {
-        ...prev.resources,
-        diamonds: prev.resources.diamonds + diamondReward,
-        beerMugs: prev.resources.beerMugs + beerReward,
-      },
-    }));
-    notify(`Nhận thưởng nhiệm vụ: +${diamondReward} KC, +${beerReward} Thùng Bia!`);
-  };
-
-  // ==================== BATTLES (INCLUDING BALANCED PVP Lv.350) ====================
+  // ==================== BATTLES ====================
   const ensureTeamReady = (): boolean => {
     if (save.formation.filter(Boolean).length === 0) {
-      notify('Hãy chọn ít nhất 1 tướng vào đội hình 6v6!');
+      notify('Hãy chọn ít nhất 1 tướng vào đội hình!');
       setShowFormation(true);
       return false;
     }
@@ -1253,10 +1433,11 @@ export const App: React.FC = () => {
       campaignTarget: { chapter, stage, globalStage: cfg.globalStage },
       context: {
         mode: 'CAMPAIGN',
-        title: `Tân Thế Giới • Ải ${chapter}-${stage}`,
-        subtitle: cfg.isBossStage ? `Quyết Đấu Boss Ải ${chapter}-${stage}` : `Vượt Ải ${chapter}-${stage}`,
+        title: `Vượt Ải ${chapter}-${stage}`,
+        subtitle: cfg.isBossStage ? `Quyết Đấu Boss Ải ${chapter}-${stage}` : `Hải Trình ${chapter}-${stage}`,
         theme: cfg.theme,
         enemyUnits: cfg.enemies,
+        bossDialogue: cfg.bossDialogue,
         rewardsOnWin: cfg.rewards,
       },
     });
@@ -1269,11 +1450,11 @@ export const App: React.FC = () => {
     setActiveBattle({
       context: {
         mode: 'IMPEL_DOWN',
-        title: `Nhà Ngục Impel Down • Tầng ${floor}`,
-        subtitle: `Đột phá Địa Ngục Ngầm Tầng ${floor}`,
+        title: `Impel Down • Tầng ${floor}`,
+        subtitle: `Đột phá Tầng ${floor}`,
         theme: 'IMPEL_DOWN',
         enemyUnits: cfg.enemies,
-        rewardsOnWin: cfg.rewards,
+        rewardsOnWin: { ...cfg.rewards, mazeCoins: 120 },
       },
     });
   };
@@ -1290,6 +1471,7 @@ export const App: React.FC = () => {
         rewardsOnWin: {
           diamonds: opp.rewardDiamonds,
           arenaCoins: opp.rewardArenaCoins,
+          greatPirateCoins: 60,
           arenaPointsDelta: opp.pointsGain,
         },
       },
@@ -1297,10 +1479,7 @@ export const App: React.FC = () => {
   };
 
   const handleChallengeBalancedPvp = (preset: BalancedPvpMetaPreset) => {
-    if (save.balancedPvp.selectedTeam.length === 0) {
-      notify('Hãy chọn ít nhất 1 tướng cho đội hình Cân Bằng!');
-      return;
-    }
+    if (save.balancedPvp.selectedTeam.length === 0) return;
     const balancedAllies = save.balancedPvp.selectedTeam.map((id, idx) =>
       buildBalancedPvpUnit(id, idx, 'ALLY', save.customHeroes)
     );
@@ -1320,6 +1499,7 @@ export const App: React.FC = () => {
           diamonds: preset.rewardDiamonds,
           soulRefineStones: preset.rewardSoulStones,
           arenaCoins: 150,
+          greatPirateCoins: 100,
         },
       },
     });
@@ -1333,7 +1513,7 @@ export const App: React.FC = () => {
         mode: 'RESOURCE_DUNGEON',
         resourceDungeonKind: kind,
         title: cfg.title,
-        subtitle: 'Càn quét Phó Bản Tài Nguyên Hằng Ngày',
+        subtitle: 'Đảo Thử Thách Hằng Ngày',
         theme: kind === 'BELI' ? 'ALABASTA' : kind === 'EXP' ? 'MARINEFORD' : 'EGGHEAD',
         enemyUnits: cfg.enemies,
         rewardsOnWin: cfg.rewards,
@@ -1347,7 +1527,7 @@ export const App: React.FC = () => {
     setActiveBattle({
       context: {
         mode: 'WORLD_BOSS',
-        title: 'Săn Boss Thế Giới • Đỉnh Onigashima',
+        title: 'Boss Hạm Đội & Sự Kiện • Onigashima',
         subtitle: 'Liên Minh Tứ Hoàng Kaido & Big Mom',
         theme: 'WANO',
         enemyUnits: cfg.enemies,
@@ -1356,8 +1536,9 @@ export const App: React.FC = () => {
           beli: 250000,
           hakiStones: 40,
           shipStones: 35,
-          soulRefineStones: 25,
+          soulRefineStones: 35,
           guildCoins: 250,
+          greatPirateCoins: 150,
         },
       },
     });
@@ -1403,6 +1584,7 @@ export const App: React.FC = () => {
 
         return {
           ...prev,
+          captainLevel: prev.captainLevel + (won && context.mode === 'CAMPAIGN' ? 1 : 0),
           resources: {
             ...prev.resources,
             beli: prev.resources.beli + (rw.beli ?? 0),
@@ -1417,7 +1599,11 @@ export const App: React.FC = () => {
             shipStones: prev.resources.shipStones + (rw.shipStones ?? 0),
             arenaCoins: prev.resources.arenaCoins + (rw.arenaCoins ?? 0),
             guildCoins: prev.resources.guildCoins + (rw.guildCoins ?? 0),
+            mazeCoins: prev.resources.mazeCoins + (rw.mazeCoins ?? 0),
+            greatPirateCoins: prev.resources.greatPirateCoins + (rw.greatPirateCoins ?? 0),
             universalShards: prev.resources.universalShards + (rw.universalShards ?? 0),
+            l1Chests: prev.resources.l1Chests + (rw.l1Chests ?? 0),
+            l2Chests: prev.resources.l2Chests + (rw.l2Chests ?? 0),
             l3Chests: prev.resources.l3Chests + (rw.l3Chests ?? 0),
             soulRefineStones: prev.resources.soulRefineStones + (rw.soulRefineStones ?? 0),
           },
@@ -1474,7 +1660,7 @@ export const App: React.FC = () => {
     setActiveBattle(null);
   };
 
-  // ==================== ADMIN PANEL HANDLERS ====================
+  // ==================== ADMIN HANDLERS ====================
   const handleAdminPumpResources = (patch: Partial<GameResources>) => {
     setSave((prev) => {
       const nextRes = { ...prev.resources };
@@ -1486,13 +1672,26 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleAdminPumpAllPuppets = () => {
+    setSave((prev) => {
+      const next = { ...prev.puppets };
+      for (const st of PUPPET_STAR_TIERS) {
+        for (const fac of ALL_PUPPET_FACTIONS) {
+          const k = getPuppetKey(fac, st);
+          next[k] = (next[k] ?? 0) + 10;
+        }
+      }
+      return { ...prev, puppets: next };
+    });
+  };
+
   const handleAdminUnlockAllHeroes = () => {
     setSave((prev) => {
       const all = getAllHeroes(prev.customHeroes);
       const nextOwned = { ...prev.ownedHeroes };
       for (const h of all) {
         if (!nextOwned[h.id]) {
-          nextOwned[h.id] = makeDefaultOwnedHero(h.id, 1, 5);
+          nextOwned[h.id] = makeDefaultOwnedHero(h.id, 1, h.initialStars ?? 5);
         }
       }
       return { ...prev, ownedHeroes: nextOwned };
@@ -1509,6 +1708,13 @@ export const App: React.FC = () => {
           ascension: 6,
           stars: 15,
           soulRefineLevel: 5,
+          voidImprint: {
+            atkNode: 30,
+            defNode: 30,
+            powerNode: 10,
+            windNode: 10,
+            coreVLevel: 4,
+          },
           eTalents: { 1: 1, 2: 1, 3: 0, 4: 0, 5: 0 },
           treasureStars: 10,
           haki: {
@@ -1530,6 +1736,14 @@ export const App: React.FC = () => {
     setSave((prev) => ({
       ...prev,
       unlockedSkins: HERO_SKINS.map((s) => s.id),
+      ownedTreasures: [
+        'mu_mihawk',
+        'nhan_hoa_robin',
+        'chan_lua_sanji',
+        'ao_choang_rau_trang',
+        'vanh_dai_nika',
+        'la_ban_laugh_tale',
+      ],
       pets: {
         activePetId: 'u_linh_ma',
         unlockedLevels: {
@@ -1550,50 +1764,7 @@ export const App: React.FC = () => {
     }));
   };
 
-  const handleAdminSaveCustomHero = (hero: HeroTemplate) => {
-    setSave((prev) => ({
-      ...prev,
-      customHeroes: [hero, ...prev.customHeroes.filter((c) => c.id !== hero.id)],
-      ownedHeroes: {
-        ...prev.ownedHeroes,
-        [hero.id]: makeDefaultOwnedHero(hero.id, 20, 5),
-      },
-    }));
-  };
-
-  const handleAdminDeleteCustomHero = (heroId: string) => {
-    setSave((prev) => {
-      const nextOwned = { ...prev.ownedHeroes };
-      delete nextOwned[heroId];
-      return {
-        ...prev,
-        customHeroes: prev.customHeroes.filter((c) => c.id !== heroId),
-        ownedHeroes: nextOwned,
-        formation: prev.formation.map((id) => (id === heroId ? null : id)),
-      };
-    });
-  };
-
-  const handleAdminCreateGiftcode = (gc: GiftcodeDefinition) => {
-    setSave((prev) => ({
-      ...prev,
-      customGiftcodes: [
-        gc,
-        ...prev.customGiftcodes.filter((x) => x.code !== gc.code),
-      ],
-    }));
-  };
-
   const allyBattleUnits = buildAllyBattleUnits(
-    save.formation,
-    save.ownedHeroes,
-    save.equipment,
-    save.customHeroes,
-    save.guildTech,
-    save.devilFruits
-  );
-
-  const fleetPower = computeTeamPower(
     save.formation,
     save.ownedHeroes,
     save.equipment,
@@ -1606,276 +1777,420 @@ export const App: React.FC = () => {
   const activePetLv = activePetId ? save.pets.unlockedLevels[activePetId] ?? 1 : 1;
 
   return (
-    <div className="w-[100dvw] h-[100dvh] bg-ocean-950 flex flex-row overflow-hidden select-none">
-      <h1 className="sr-only">Huyền Thoại Hải Tặc - Bản Mở Rộng Bá Khí Tự Do (Landscape 16:9)</h1>
+    <div className="relative w-[100dvw] h-[100dvh] bg-[#2e180b] overflow-hidden select-none">
+      <h1 className="sr-only">
+        Huyền Thoại Hải Tặc - Phôi Chibi 3D &amp; Giao Diện Màn Hình Ngang 16:9 Chuẩn Bản Gốc
+      </h1>
 
-      {/* LEFT VERTICAL NAVIGATION RAIL (SAVES 100% VERTICAL HEIGHT ON 16:9 LANDSCAPE!) */}
-      <nav className="pl-safe pt-safe pb-safe pr-1.5 w-[78px] shrink-0 bg-ocean-900/95 border-r border-amber-500/30 flex flex-col justify-between gap-1 z-20">
-        {(
-          [
-            { id: 'HARBOR', label: 'Bến Cảng', icon: Anchor },
-            {
-              id: 'HEROES',
-              label: 'Tướng',
-              icon: Users,
-              badge: save.resources.l3Chests > 0,
-            },
-            { id: 'BATTLE', label: 'Chiến Dịch', icon: Swords },
-            {
-              id: 'GACHA',
-              label: 'Quán Rượu',
-              icon: Compass,
-              badge: save.resources.beerMugs >= 10 || save.resources.luffySandals >= 10,
-            },
-            { id: 'ACTIVITIES', label: 'Hoạt Động', icon: Crown },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              id={`nav-tab-${item.id.toLowerCase()}`}
-              onClick={() => {
-                soundEngine.playClick();
-                setActiveTab(item.id);
-              }}
-              className={`relative flex-1 px-1 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ${
-                isActive
-                  ? 'text-amber-300 bg-gradient-to-b from-amber-500/25 to-red-600/20 border border-amber-400/50 shadow'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
-              }`}
-            >
-              {'badge' in item && item.badge && (
-                <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-fuchsia-400 animate-ping" />
-              )}
-              <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : ''}`} />
-              <span
-                className={`mt-0.5 text-[9px] leading-tight text-center ${
-                  isActive ? 'font-black text-amber-300' : 'font-semibold'
-                }`}
-              >
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* RIGHT FULLSCREEN LANDSCAPE CONTENT AREA */}
-      <div className="relative flex-1 min-w-0 h-[100dvh] flex flex-col overflow-hidden">
-        {/* SLIM TOP WIDESCREEN HUD BAR */}
-        <header className="pt-safe pr-safe pl-2.5 pb-1.5 bg-ocean-900/95 border-b border-amber-500/25 flex items-center justify-between gap-2 z-20 shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto">
-            {/* Captain & Fleet Power */}
-            <button
-              onClick={() => setShowFormation(true)}
-              className="px-2 py-0.5 rounded-lg bg-wood-800 border border-amber-400/45 flex items-center gap-1.5 shrink-0 active:scale-95"
-            >
-              <span className="text-[10px] font-black text-white truncate max-w-[110px]">
-                {save.captainName}
-              </span>
-              <span className="text-[10px] font-black text-amber-300">
-                ⚔ {formatCompact(fleetPower)}
-              </span>
-            </button>
-
-            {/* Beli */}
-            <div className="px-2 py-0.5 rounded-lg bg-ocean-950 border border-amber-500/35 flex items-center gap-1 shrink-0">
-              <span className="w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black flex items-center justify-center">
-                B
-              </span>
-              <span className="text-[11px] font-black text-amber-300">
-                {formatCompact(save.resources.beli)}
-              </span>
-            </div>
-
-            {/* Diamonds */}
-            <div className="px-2 py-0.5 rounded-lg bg-ocean-950 border border-sky-400/35 flex items-center gap-1 shrink-0">
-              <Gem className="w-3 h-3 text-sky-400" />
-              <span className="text-[11px] font-black text-sky-300">
-                {formatCompact(save.resources.diamonds)}
-              </span>
-            </div>
-
-            {/* Beer Mugs & Luffy Sandals */}
-            <div className="px-2 py-0.5 rounded-lg bg-ocean-950 border border-amber-400/35 flex items-center gap-1.5 text-[10px] font-black shrink-0">
-              <span className="text-amber-200" title="Thùng Bia Cao Cấp">
-                🍺{save.resources.beerMugs}
-              </span>
-              <span className="text-red-300" title="Dép Luffy Triệu Tập Hệ">
-                🩴{save.resources.luffySandals}
-              </span>
-            </div>
-
-            {/* Rương L3 & Đá Luyện Hồn */}
-            <button
-              onClick={() => setActiveTab('HEROES')}
-              className="px-2 py-0.5 rounded-lg bg-fuchsia-950/80 border border-fuchsia-400/50 flex items-center gap-1.5 text-[10px] font-black shrink-0"
-            >
-              <span className="text-amber-200 flex items-center gap-0.5">
-                <Gift className="w-3 h-3 text-fuchsia-300" /> L3: {save.resources.l3Chests}
-              </span>
-              <span className="text-fuchsia-200 flex items-center gap-0.5">
-                <Flame className="w-3 h-3 text-amber-300" /> {save.resources.soulRefineStones}
-              </span>
-            </button>
+      {/* TOAST BANNER */}
+      {toast && (
+        <div className="pointer-events-none fixed top-2 inset-x-4 z-[60] flex justify-center">
+          <div className="px-4 py-1.5 rounded-full htht-wood-frame text-amber-200 text-xs font-black shadow-2xl text-center">
+            {toast}
           </div>
+        </div>
+      )}
 
-          <div className="flex items-center gap-1 shrink-0">
-            {hasAdminAccess && (
-              <button
-                id="btn-hud-admin"
-                onClick={() => {
-                  soundEngine.playClick();
-                  setShowAdmin(true);
-                }}
-                className="px-2 py-1 rounded-lg bg-gradient-to-r from-red-600 to-amber-500 text-white text-[10px] font-black flex items-center gap-0.5 shadow active:scale-95"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>GM</span>
-              </button>
-            )}
-
-            <button
-              id="btn-hud-sound"
-              onClick={handleToggleSound}
-              aria-label="Bật tắt âm thanh"
-              className={`p-1.5 rounded-lg border transition active:scale-95 ${
-                save.soundEnabled
-                  ? 'bg-ocean-800 border-amber-400/40 text-amber-300'
-                  : 'bg-ocean-950 border-slate-700 text-slate-500'
-              }`}
-            >
-              {save.soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5" />
-              )}
-            </button>
-
-            <button
-              id="btn-hud-settings"
-              onClick={() => {
-                soundEngine.playClick();
-                setShowSettings(true);
-              }}
-              aria-label="Mở cài đặt"
-              className="p-1.5 rounded-lg bg-ocean-800 border border-amber-400/40 text-amber-200 active:scale-95 transition"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </header>
-
-        {/* TOAST */}
-        {toast && (
-          <div className="pointer-events-none absolute top-11 inset-x-4 z-50 flex justify-center">
-            <div className="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xl border border-amber-200 text-center">
-              {toast}
-            </div>
-          </div>
-        )}
-
-        {/* MAIN WIDESCREEN VIEWPORT */}
-        <main className="flex-1 min-h-0 pr-safe pb-safe overflow-hidden deck-surface">
-          {activeTab === 'HARBOR' && (
-            <HarborTab
-              save={save}
-              onClaimAfk={handleClaimAfk}
-              onQuickAfk={handleQuickAfk}
-              onOpenFormation={() => setShowFormation(true)}
-              onNavigateTab={setActiveTab}
-              onUnlockOrUpgradeShip={handleUnlockOrUpgradeShip}
-              onSelectActiveShip={(id) =>
-                setSave((prev) => ({
-                  ...prev,
-                  ships: { ...prev.ships, activeShipId: id },
-                }))
+      {/* ==================== 1. SẢNH CHÍNH BÃI BIỂN & TÀU THOUSAND SUNNY (100dvw x 100dvh) ==================== */}
+      {activeTab === 'HARBOR' && (
+        <HarborTab
+          save={save}
+          hasAdminAccess={hasAdminAccess}
+          onNavigateTab={(tab, gMode) => {
+            if (gMode) setGachaEntryMode(gMode);
+            setActiveTab(tab);
+          }}
+          onInspectHero={(heroId) => {
+            setInspectHeroId(heroId);
+            setActiveTab('HEROES');
+          }}
+          onOpenSettings={() => setShowSettings(true)}
+          onOpenAdmin={() => setShowAdmin(true)}
+          onOpenFormation={() => setShowFormation(true)}
+          onBuyShopOffer={handleBuyShopOffer}
+          onOpenSelectChest={handleOpenSelectChest}
+          onCombineHeroShards={handleCombineHeroShards}
+          onCraftTreasure={handleCraftTreasure}
+          onFuseThreeGears={handleFuseThreeGears}
+          onFuseHeroStar={(id) => handleStarUpHero(id, true)}
+          onSacrificeByStars={handleSacrificeByStars}
+          onRebirthHero={handleRebirthHero}
+          onClaimServer7Day={(d) => {
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              if (prev.lobbyEvents.claimedServer7Days.includes(d)) return prev;
+              const next = applyGiftRewardBundle(prev, {
+                diamonds: d * 500,
+                beerMugs: d * 3,
+                l1Chests: d === 3 ? 1 : 0,
+                l2Chests: d === 7 ? 1 : 0,
+                grantPuppet10Star: d === 7 ? 1 : 0,
+              });
+              return {
+                ...next,
+                lobbyEvents: {
+                  ...next.lobbyEvents,
+                  claimedServer7Days: [...next.lobbyEvents.claimedServer7Days, d],
+                },
+              };
+            });
+            notify(`Đã nhận quà Mở Server Ngày ${d}!`);
+          }}
+          onClaimLogin7Day={(d) => {
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              if (prev.lobbyEvents.claimedLogin7Days.includes(d)) return prev;
+              const nextPuppets = { ...prev.puppets };
+              if (d === 7) {
+                const k9 = getPuppetKey('ALL', 9);
+                nextPuppets[k9] = (nextPuppets[k9] ?? 0) + 1;
               }
-              onUnlockOrUpgradePet={handleUnlockOrUpgradePet}
-              onSelectActivePet={(petId) =>
-                setSave((prev) => ({
-                  ...prev,
-                  pets: { ...prev.pets, activePetId: petId },
-                }))
+              return {
+                ...prev,
+                puppets: nextPuppets,
+                resources: {
+                  ...prev.resources,
+                  diamonds: prev.resources.diamonds + d * 300,
+                  wheelCoins: prev.resources.wheelCoins + 5,
+                  luffySandals: prev.resources.luffySandals + (d === 7 ? 5 : 0),
+                },
+                lobbyEvents: {
+                  ...prev.lobbyEvents,
+                  claimedLogin7Days: [...prev.lobbyEvents.claimedLogin7Days, d],
+                },
+              };
+            });
+            notify(`Đã nhận quà Đăng Nhập Ngày ${d}!`);
+          }}
+          onClaimMonthlyDay={(day) => {
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              if (prev.lobbyEvents.claimedMonthlyDays.includes(day)) return prev;
+              const nextPuppets = { ...prev.puppets };
+              if (day % 7 === 0) {
+                const k6 = getPuppetKey('ALL', 6);
+                nextPuppets[k6] = (nextPuppets[k6] ?? 0) + 1;
               }
-              onOpenL3Chest={handleOpenL3Chest}
-              onEnhanceDevilFruit={handleEnhanceDevilFruit}
-              onRollNewDevilFruit={handleRollNewDevilFruit}
-              onSpinWheel={handleSpinWheel}
-              onRefreshWheel={() => {
-                setSave((prev) => ({
-                  ...prev,
-                  luckyWheel: { seedOffset: prev.luckyWheel.seedOffset + 1 },
-                }));
-                notify('Đã làm mới bảng thưởng Vòng Quay!');
-              }}
-              onUpgradeGuildTech={handleUpgradeGuildTech}
-              onBuySoulHero={handleBuySoulHero}
-              onBuyMarketPack={handleBuyMarketPack}
-              onForgeGear={handleForgeGear}
-              onRedeemGiftcode={handleRedeemGiftcode}
-              onClaimQuest={handleClaimQuest}
-            />
-          )}
-
-          {activeTab === 'HEROES' && (
-            <HeroesTab
-              save={save}
-              onLevelUpHero={handleLevelUpHero}
-              onAscendHero={handleAscendHero}
-              onStarUpHero={handleStarUpHero}
-              onSelectETalent={handleSelectETalent}
-              onUpgradeTreasure={handleUpgradeTreasure}
-              onUnlockOrRefineHaki={handleUnlockOrRefineHaki}
-              onQuickEquipHero={handleQuickEquipHero}
-              onUnequipAllHero={handleUnequipAllHero}
-              onEnhanceEquipment={handleEnhanceEquipment}
-              onRebirthHero={handleRebirthHero}
-              onDecomposeDuplicates={handleDecomposeDuplicates}
-              onOpenL3Chest={handleOpenL3Chest}
-              onSoulRefineHero={handleSoulRefineHero}
-              onEquipDevilFruit={handleEquipDevilFruit}
-              onEnhanceDevilFruit={handleEnhanceDevilFruit}
-              onRollNewDevilFruit={handleRollNewDevilFruit}
-              onUnlockOrEquipSkin={handleUnlockOrEquipSkin}
-            />
-          )}
-
-          {activeTab === 'BATTLE' && (
-            <CampaignTab
-              save={save}
-              onStartCampaignBattle={handleStartCampaignBattle}
-              onOpenFormation={() => setShowFormation(true)}
-              onClaimAfk={handleClaimAfk}
-            />
-          )}
-
-          {activeTab === 'GACHA' && (
-            <GachaTab save={save} onPullGacha={handlePullGacha} />
-          )}
-
-          {activeTab === 'ACTIVITIES' && (
-            <DungeonsTab
-              save={save}
-              onChallengeImpelDown={handleChallengeImpelDown}
-              onChallengeArena={handleChallengeArena}
-              onUpdateBalancedTeam={(nextTeam) =>
-                setSave((prev) => ({
-                  ...prev,
-                  balancedPvp: { ...prev.balancedPvp, selectedTeam: nextTeam },
-                }))
+              return {
+                ...prev,
+                puppets: nextPuppets,
+                resources: {
+                  ...prev.resources,
+                  diamonds: prev.resources.diamonds + 250,
+                },
+                lobbyEvents: {
+                  ...prev.lobbyEvents,
+                  claimedMonthlyDays: [...prev.lobbyEvents.claimedMonthlyDays, day],
+                },
+              };
+            });
+            notify(`Điểm danh Ngày ${day} thành công!`);
+          }}
+          onSelectAndClaimCakeWish={(choice) => {
+            const today = new Date().toISOString().slice(0, 10);
+            if (save.lobbyEvents.cakeWishClaimedDate === today) return;
+            soundEngine.playGachaOpen('UR');
+            setSave((prev) => {
+              const bundle: GiftcodeReward =
+                choice === 'PUPPET_6'
+                  ? { grantPuppet6Star: 2 }
+                  : choice === 'L3_CHEST'
+                    ? { l3Chests: 1 }
+                    : choice === 'SOUL_STONES'
+                      ? { soulRefineStones: 120 }
+                      : choice === 'BEER_10'
+                        ? { beerMugs: 15, luffySandals: 10 }
+                        : { diamonds: 2500 };
+              const next = applyGiftRewardBundle(prev, bundle);
+              return {
+                ...next,
+                lobbyEvents: {
+                  ...next.lobbyEvents,
+                  cakeWishSelectedReward: choice,
+                  cakeWishClaimedDate: today,
+                },
+              };
+            });
+            notify('Điều Ước Bánh Kem đã thành hiện thực!');
+          }}
+          onConvertHighPuppetTo6Star={(fromStar) => {
+            let sourceKey: string | null = null;
+            for (const fac of ALL_PUPPET_FACTIONS) {
+              const k = getPuppetKey(fac, fromStar);
+              if ((save.puppets[k] ?? 0) > 0) {
+                sourceKey = k;
+                break;
               }
-              onChallengeBalancedPvp={handleChallengeBalancedPvp}
-              onChallengeResourceDungeon={handleChallengeResourceDungeon}
-              onChallengeWorldBoss={handleChallengeWorldBoss}
-            />
-          )}
-        </main>
-      </div>
+            }
+            if (!sourceKey) {
+              notify(`Không có Phôi Lính Chì ${fromStar}★ nào trong kho!`);
+              return;
+            }
+            const gain = fromStar === 10 ? 5 : 3;
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              const k6 = getPuppetKey('ALL', 6);
+              return {
+                ...prev,
+                puppets: {
+                  ...prev.puppets,
+                  [sourceKey!]: prev.puppets[sourceKey!] - 1,
+                  [k6]: (prev.puppets[k6] ?? 0) + gain,
+                },
+              };
+            });
+            notify(`Đã đổi 1 Lính Chì ${fromStar}★ nhận +${gain} Lính Chì 6★ Vạn Năng!`);
+          }}
+          onRedeemGiftcode={handleRedeemGiftcode}
+          onChallengeEventBoss={handleChallengeWorldBoss}
+          onClaimAllMails={() => {
+            const unclaimed = save.mails.filter((m) => !m.claimed);
+            if (unclaimed.length === 0) {
+              notify('Tất cả thư đã được nhận!');
+              return;
+            }
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              let next = { ...prev };
+              for (const m of prev.mails) {
+                if (!m.claimed && m.rewards) {
+                  next = applyGiftRewardBundle(next, m.rewards);
+                }
+              }
+              return {
+                ...next,
+                mails: prev.mails.map((m) => ({ ...m, read: true, claimed: true })),
+              };
+            });
+            notify(`Đã nhận toàn bộ quà từ ${unclaimed.length} thư!`);
+          }}
+          onDeleteReadMails={() => {
+            soundEngine.playClick();
+            setSave((prev) => ({
+              ...prev,
+              mails: prev.mails.filter((m) => !m.claimed),
+            }));
+            notify('Đã dọn sạch thư đã đọc.');
+          }}
+          onClaimSingleMail={(mailId) => {
+            const target = save.mails.find((m) => m.id === mailId);
+            if (!target || target.claimed) return;
+            soundEngine.playUpgrade();
+            setSave((prev) => {
+              const next = target.rewards ? applyGiftRewardBundle(prev, target.rewards) : prev;
+              return {
+                ...next,
+                mails: prev.mails.map((m) =>
+                  m.id === mailId ? { ...m, read: true, claimed: true } : m
+                ),
+              };
+            });
+            notify('Đã nhận quà đính kèm trong thư!');
+          }}
+          onClaimQuest={(qId, kc, beer) => {
+            if (save.claimedQuests.includes(qId)) return;
+            soundEngine.playUpgrade();
+            setSave((prev) => ({
+              ...prev,
+              claimedQuests: [...prev.claimedQuests, qId],
+              resources: {
+                ...prev.resources,
+                diamonds: prev.resources.diamonds + kc,
+                beerMugs: prev.resources.beerMugs + beer,
+              },
+            }));
+            notify(`Nhận thưởng: +${kc} KC, +${beer} Thùng Bia!`);
+          }}
+          onUnlockOrUpgradeShip={handleUnlockOrUpgradeShip}
+          onSelectActiveShip={(id) =>
+            setSave((prev) => ({ ...prev, ships: { ...prev.ships, activeShipId: id } }))
+          }
+          onUnlockOrUpgradePet={handleUnlockOrUpgradePet}
+          onSelectActivePet={(petId) =>
+            setSave((prev) => ({ ...prev, pets: { ...prev.pets, activePetId: petId } }))
+          }
+          onSendChatMessage={(text) => {
+            soundEngine.playClick();
+            setSave((prev) => ({
+              ...prev,
+              chatHistory: [
+                {
+                  id: `chat_${Date.now()}`,
+                  sender: prev.captainName,
+                  vip: prev.vipLevel,
+                  text: text.trim(),
+                  channel: 'THE_GIOI' as const,
+                },
+                ...prev.chatHistory,
+              ].slice(0, 25),
+            }));
+          }}
+          onQuickAddCurrency={(kind) => {
+            if (kind === 'BELI') handleQuickAfk();
+            else notify('Mở mục Sự Kiện ➔ Giftcode nhập mã BAKHITUDO & LINHCHI2026 nhận 80.000 KC!');
+          }}
+        />
+      )}
 
-      {/* 6v6 FORMATION, PET & WARSHIP MODAL */}
+      {/* ==================== 2. SẢNH TƯỚNG & CHI TIẾT TƯỚNG 5 TAB ==================== */}
+      {activeTab === 'HEROES' && (
+        <HeroesTab
+          save={save}
+          initialInspectHeroId={inspectHeroId}
+          onClearInitialInspect={() => setInspectHeroId(null)}
+          onBackToLobby={() => setActiveTab('HARBOR')}
+          onExpandBagCapacity={() => {
+            if (save.resources.diamonds < 100) {
+              notify('Cần 100 Kim Cương để mở thêm 20 ô tướng!');
+              return;
+            }
+            soundEngine.playUpgrade();
+            setSave((prev) => ({
+              ...prev,
+              heroBagCapacity: prev.heroBagCapacity + 20,
+              resources: { ...prev.resources, diamonds: prev.resources.diamonds - 100 },
+            }));
+            notify('Đã mở rộng sức chứa Kho Tướng thêm +20 ô!');
+          }}
+          onToggleHeroLock={(id) =>
+            setSave((prev) => ({
+              ...prev,
+              ownedHeroes: {
+                ...prev.ownedHeroes,
+                [id]: { ...prev.ownedHeroes[id], locked: !prev.ownedHeroes[id].locked },
+              },
+            }))
+          }
+          onToggleHeroFavorite={(id) =>
+            setSave((prev) => ({
+              ...prev,
+              ownedHeroes: {
+                ...prev.ownedHeroes,
+                [id]: { ...prev.ownedHeroes[id], favorite: !prev.ownedHeroes[id].favorite },
+              },
+            }))
+          }
+          onLevelUpHero={handleLevelUpHero}
+          onAscendHero={handleAscendHero}
+          onStarUpHero={handleStarUpHero}
+          onConvertHeroFactionRandom={handleConvertHeroRandom}
+          onSelectETalent={handleSelectETalent}
+          onUpdateTalentBook={handleUpdateTalentBook}
+          onUpgradeVoidImprintNode={handleUpgradeVoidImprintNode}
+          onUpgradeTreasure={handleUpgradeTreasure}
+          onEquipNamedTreasure={(heroId, trId) => {
+            soundEngine.playUpgrade();
+            setSave((prev) => ({
+              ...prev,
+              ownedHeroes: {
+                ...prev.ownedHeroes,
+                [heroId]: { ...prev.ownedHeroes[heroId], equippedTreasureId: trId },
+              },
+            }));
+            notify(trId ? 'Đã trang bị Bảo Vật!' : 'Đã tháo Bảo Vật.');
+          }}
+          onUnlockOrRefineHaki={handleUnlockOrRefineHaki}
+          onQuickEquipHero={handleQuickEquipHero}
+          onUnequipAllHero={handleUnequipAllHero}
+          onEnhanceEquipment={handleEnhanceEquipment}
+          onOpenL3Chest={(id) => handleOpenSelectChest('L3', id)}
+          onEquipDevilFruit={handleEquipDevilFruit}
+          onEnhanceDevilFruit={handleEnhanceDevilFruit}
+          onRollNewDevilFruit={handleRollNewDevilFruit}
+          onUnlockOrEquipSkin={handleUnlockOrEquipSkin}
+          onSelectActivePet={(petId) =>
+            setSave((prev) => ({ ...prev, pets: { ...prev.pets, activePetId: petId } }))
+          }
+        />
+      )}
+
+      {/* ==================== 3. BOONG TÀU VƯỢT ẢI (3 TƯỚNG CHẠY LIÊN TỤC + RƯƠNG AFK) ==================== */}
+      {activeTab === 'BATTLE' && (
+        <CampaignTab
+          save={save}
+          onBackToLobby={() => setActiveTab('HARBOR')}
+          onStartCampaignBattle={handleStartCampaignBattle}
+          onOpenFormation={() => setShowFormation(true)}
+          onClaimAfk={handleClaimAfk}
+          onQuickAfk={handleQuickAfk}
+        />
+      )}
+
+      {/* ==================== 4. QUÁN RƯỢU & CHIÊU MỘ ĐẶC BIỆT ==================== */}
+      {activeTab === 'GACHA' && (
+        <GachaTab
+          save={save}
+          initialMode={gachaEntryMode}
+          onBackToLobby={() => setActiveTab('HARBOR')}
+          onPullGacha={handlePullGacha}
+        />
+      )}
+
+      {/* ==================== 5. PHỤ BẢN — BẢN ĐỒ ĐẢO ĐẠI DƯƠNG 16:9 ==================== */}
+      {activeTab === 'ACTIVITIES' && (
+        <DungeonsTab
+          save={save}
+          onBackToLobby={() => setActiveTab('HARBOR')}
+          onChallengeImpelDown={handleChallengeImpelDown}
+          onChallengeArena={handleChallengeArena}
+          onUpdateBalancedTeam={(nextTeam) =>
+            setSave((prev) => ({
+              ...prev,
+              balancedPvp: { ...prev.balancedPvp, selectedTeam: nextTeam },
+            }))
+          }
+          onChallengeBalancedPvp={handleChallengeBalancedPvp}
+          onChallengeResourceDungeon={handleChallengeResourceDungeon}
+          onChallengeWorldBoss={handleChallengeWorldBoss}
+          onUpgradeGuildTech={handleUpgradeGuildTech}
+          onRefreshDispatchQuests={() => {
+            if (save.resources.diamonds < 50) {
+              notify('Cần 50 Kim Cương để làm mới Ủy Thác!');
+              return;
+            }
+            soundEngine.playClick();
+            setSave((prev) => ({
+              ...prev,
+              resources: { ...prev.resources, diamonds: prev.resources.diamonds - 50 },
+              dispatchQuests: generateDispatchBountyQuests(),
+            }));
+            notify('Đã làm mới danh sách Ủy Thác Tổng Bộ 1★–7★!');
+          }}
+          onCompleteDispatchQuest={(questId) => {
+            const q = save.dispatchQuests.find((x) => x.id === questId);
+            if (!q || q.completed) return;
+            soundEngine.playUpgrade();
+            setSave((prev) => ({
+              ...prev,
+              dispatchQuests: prev.dispatchQuests.map((x) =>
+                x.id === questId ? { ...x, completed: true } : x
+              ),
+              resources: {
+                ...prev.resources,
+                diamonds: prev.resources.diamonds + (q.rewardDiamonds ?? 0),
+                treasureStones: prev.resources.treasureStones + (q.rewardTreasureStones ?? 0),
+                beerMugs: prev.resources.beerMugs + (q.rewardBeerMugs ?? 0),
+                universalShards: prev.resources.universalShards + (q.rewardHeroShards ?? 0),
+              },
+            }));
+            notify(`Hoàn thành Ủy Thác ${q.stars}★!`);
+          }}
+          onUnlockOrUpgradePet={handleUnlockOrUpgradePet}
+          onSelectActivePet={(petId) =>
+            setSave((prev) => ({ ...prev, pets: { ...prev.pets, activePetId: petId } }))
+          }
+          onSpinWheel={handleSpinWheel}
+          onRefreshWheel={() => {
+            setSave((prev) => ({
+              ...prev,
+              luckyWheel: { seedOffset: prev.luckyWheel.seedOffset + 1 },
+            }));
+            notify('Đã làm mới bảng thưởng Vòng Quay!');
+          }}
+        />
+      )}
+
+      {/* ==================== GLOBAL MODALS (FORMATION, SETTINGS, ADMIN, 6v6 BATTLE) ==================== */}
       {showFormation && (
         <FormationModal
           formation={save.formation}
@@ -1889,44 +2204,39 @@ export const App: React.FC = () => {
           activePetId={save.pets.activePetId}
           unlockedPets={save.pets.unlockedLevels}
           onSelectShip={(id) =>
-            setSave((prev) => ({
-              ...prev,
-              ships: { ...prev.ships, activeShipId: id },
-            }))
+            setSave((prev) => ({ ...prev, ships: { ...prev.ships, activeShipId: id } }))
           }
           onSelectPet={(petId) =>
-            setSave((prev) => ({
-              ...prev,
-              pets: { ...prev.pets, activePetId: petId },
-            }))
+            setSave((prev) => ({ ...prev, pets: { ...prev.pets, activePetId: petId } }))
           }
-          onChangeFormation={(next) =>
-            setSave((prev) => ({ ...prev, formation: next }))
+          onChangeFormation={(next) => setSave((prev) => ({ ...prev, formation: next }))}
+          onStartBattleNow={
+            activeTab === 'BATTLE'
+              ? () => {
+                  setShowFormation(false);
+                  handleStartCampaignBattle(save.campaign.chapter, save.campaign.stage);
+                }
+              : undefined
           }
           onClose={() => setShowFormation(false)}
         />
       )}
 
-      {/* SETTINGS & HYBRID CLOUD MODAL */}
       {showSettings && (
         <SettingsModal
           save={save}
           cloudStatus={cloudStatus}
           onToggleSound={handleToggleSound}
-          onRenameCaptain={(name) =>
-            setSave((prev) => ({ ...prev, captainName: name }))
-          }
+          onRenameCaptain={(name) => setSave((prev) => ({ ...prev, captainName: name }))}
           onImportSave={(imported) => {
             setSave(imported);
-            notify('Đã khôi phục tiến trình Save!');
+            notify('Đã khôi phục tiến trình Save JSON!');
           }}
           onResetSave={() => {
             setSave(createInitialSaveState());
             notify('Đã đặt lại dữ liệu Tân Thủ!');
           }}
-          onUnlockAdmin={() =>
-            setSave((prev) => ({ ...prev, adminUnlocked: true }))
-          }
+          onUnlockAdmin={() => setSave((prev) => ({ ...prev, adminUnlocked: true }))}
           onOpenAdminPanel={() => {
             setShowSettings(false);
             setShowAdmin(true);
@@ -1935,32 +2245,54 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* SECRET ADMIN PANEL MODAL */}
       {showAdmin && hasAdminAccess && (
         <AdminModal
           save={save}
           artOverrides={artOverrides}
           onPumpResources={handleAdminPumpResources}
+          onPumpAllPuppets={handleAdminPumpAllPuppets}
           onUnlockAllHeroes={handleAdminUnlockAllHeroes}
           onMaxAllHeroesToE5={handleAdminMaxAllE5}
           onUnlockAllExpansionGear={handleAdminUnlockAllExpansionGear}
-          onSaveCustomHero={handleAdminSaveCustomHero}
-          onDeleteCustomHero={handleAdminDeleteCustomHero}
+          onSaveCustomHero={(hero: HeroTemplate) =>
+            setSave((prev) => ({
+              ...prev,
+              customHeroes: [hero, ...prev.customHeroes.filter((c) => c.id !== hero.id)],
+              ownedHeroes: {
+                ...prev.ownedHeroes,
+                [hero.id]: makeDefaultOwnedHero(hero.id, 20, 5),
+              },
+            }))
+          }
+          onDeleteCustomHero={(heroId: string) =>
+            setSave((prev) => {
+              const nextOwned = { ...prev.ownedHeroes };
+              delete nextOwned[heroId];
+              return {
+                ...prev,
+                customHeroes: prev.customHeroes.filter((c) => c.id !== heroId),
+                ownedHeroes: nextOwned,
+                formation: prev.formation.map((id) => (id === heroId ? null : id)),
+              };
+            })
+          }
           onUpdateArtOverrides={setArtOverrides}
-          onCreateCustomGiftcode={handleAdminCreateGiftcode}
+          onCreateCustomGiftcode={(gc: GiftcodeDefinition) =>
+            setSave((prev) => ({
+              ...prev,
+              customGiftcodes: [gc, ...prev.customGiftcodes.filter((x) => x.code !== gc.code)],
+            }))
+          }
           onClose={() => setShowAdmin(false)}
         />
       )}
 
-      {/* 2.5D TRANSPARENT-SPRITE 6v6 LANDSCAPE BATTLE ARENA */}
       {activeBattle && (
         <BattleArenaModal
           allyUnits={allyBattleUnits}
           context={activeBattle.context}
           allyWarshipId={save.ships.activeShipId}
-          allyWarshipLevel={
-            save.ships.unlockedLevels[save.ships.activeShipId] ?? 1
-          }
+          allyWarshipLevel={save.ships.unlockedLevels[save.ships.activeShipId] ?? 1}
           allyPetId={activePetId}
           allyPetLevel={activePetLv}
           customHeroes={save.customHeroes}

@@ -55,6 +55,7 @@ interface AdminModalProps {
   save: GameSaveState;
   artOverrides: Record<string, HeroArtOverride>;
   onPumpResources: (patch: Partial<GameResources>) => void;
+  onPumpAllPuppets: () => void;
   onUnlockAllHeroes: () => void;
   onMaxAllHeroesToE5: () => void;
   onUnlockAllExpansionGear: () => void;
@@ -69,6 +70,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   save,
   artOverrides,
   onPumpResources,
+  onPumpAllPuppets,
   onUnlockAllHeroes,
   onMaxAllHeroesToE5,
   onUnlockAllExpansionGear,
@@ -310,7 +312,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       <div className="px-3 py-1.5 bg-gradient-to-r from-red-950 via-ocean-900 to-amber-950 border-b border-amber-400/50 flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h2 className="text-xs font-black text-amber-300 uppercase truncate">
-            GM Admin Panel • Toàn Quyền ({allHeroes.length} Tướng S → SP)
+            GM Admin Panel • Toàn Quyền ({allHeroes.length} Tướng 1★ C → SP)
           </h2>
         </div>
 
@@ -319,7 +321,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             [
               { id: 'RESOURCES', label: 'Bơm Đồ & Mở Khóa', icon: Database },
               { id: 'CREATOR', label: 'Tạo Tướng & Skill', icon: PlusCircle },
-              { id: 'ART', label: 'Quản Lý Ảnh (77+)', icon: Image },
+              { id: 'ART', label: `Quản Lý Ảnh (${allHeroes.length})`, icon: Image },
               { id: 'GIFTCODES', label: 'Giftcode', icon: Gift },
             ] as const
           ).map((t) => {
@@ -407,6 +409,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <Flame className="w-3.5 h-3.5" />
                   <span>Mở U Linh Mã Lv.20 + Trái Ngủ (+20) + Full Skin</span>
                 </button>
+                <button
+                  id="btn-admin-pump-puppets"
+                  onClick={() => {
+                    soundEngine.playUpgrade();
+                    onPumpAllPuppets();
+                    flash('Đã bơm +10 Phôi Lính Chì (5★, 6★, 9★, 10★) cho toàn bộ 6 Hệ & Vạn Năng!');
+                  }}
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 text-xs font-black active:scale-95 transition shadow"
+                >
+                  💂 Bơm +10 Phôi Lính Chì (5★/6★/9★/10★) Đủ 6 Hệ
+                </button>
               </div>
 
               <div className="rounded-xl ocean-panel border border-slate-700 p-2.5 space-y-1.5">
@@ -436,11 +449,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
             <div className="col-span-7 rounded-2xl ocean-panel border border-slate-700 p-3 space-y-2">
               <div className="text-xs font-black text-amber-300 uppercase">
-                Bơm Nhanh Kho Tài Nguyên & Vật Phẩm Mới
+                Bơm Nhanh Kho Tài Nguyên, Rương L1/L2/L3 & Vật Phẩm Mới
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { label: '+20 Rương L3 Tự Chọn', patch: { l3Chests: 20 } },
+                  { label: '+20 Rương L3 (SP/UR)', patch: { l3Chests: 20 } },
+                  { label: '+20 Rương L1 & L2', patch: { l1Chests: 20, l2Chests: 20 } },
                   { label: '+1.000 Đá Luyện Hồn', patch: { soulRefineStones: 1_000 } },
                   { label: '+100.000 Kim Cương', patch: { diamonds: 100_000 } },
                   { label: '+50.000.000 Beli', patch: { beli: 50_000_000 } },
@@ -448,9 +462,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   { label: '+10.000 Đá Đột Phá', patch: { breakStones: 10_000 } },
                   { label: '+200 Thùng Bia', patch: { beerMugs: 200 } },
                   { label: '+200 Dép Luffy', patch: { luffySandals: 200 } },
-                  { label: '+100 Xu Vòng Quay', patch: { wheelCoins: 100 } },
+                  { label: '+5.000 Đá Huyết Tế', patch: { pirateSouls: 5_000 } },
                   { label: '+1.000 Đá Bảo Vật', patch: { treasureStones: 1_000 } },
-                  { label: '+1.000 Đá Haki', patch: { hakiStones: 1_000 } },
                   { label: '+2.000 Mảnh Vạn Năng', patch: { universalShards: 2_000 } },
                 ].map((item, idx) => (
                   <button
@@ -536,7 +549,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       onChange={(e) => setCRarity(e.target.value as Rarity)}
                       className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-xs text-fuchsia-300 font-bold"
                     >
-                      <option value="S">S</option>
+                      <option value="C">C (1★–2★)</option>
+                      <option value="B">B (3★)</option>
+                      <option value="A">A (4★)</option>
+                      <option value="S">S (5★)</option>
                       <option value="SS">SS</option>
                       <option value="SS+">SS+</option>
                       <option value="SSS">SSS</option>
@@ -815,15 +831,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-ocean-950/85 p-2 border border-slate-800">
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-ocean-950/85 p-2 border border-slate-800">
                 <div className="flex flex-col items-center justify-center">
-                  <span className="text-[9px] text-slate-400 mb-1">Avatar & Cut-in</span>
-                  <PirateAvatar heroId={selectedArtHero.id} size={58} />
+                  <span className="text-[8px] text-slate-400 mb-1">Phôi Chibi 3D Gốc</span>
+                  <img
+                    src="./assets/chibi-mannequin-ref.png"
+                    alt="Phôi Chibi 3D Trắng"
+                    className="w-12 h-16 object-contain rounded bg-white p-0.5"
+                  />
                 </div>
                 <div className="flex flex-col items-center justify-center">
-                  <span className="text-[9px] text-slate-400 mb-1">Sprite 2.5D Tách Nền</span>
-                  <PirateSprite2D heroId={selectedArtHero.id} width={52} height={68} />
-                  <div className="w-10 h-2 -mt-1 rounded-full bg-black/60 blur-[1px]" />
+                  <span className="text-[8px] text-slate-400 mb-1">Avatar Chibi 3D</span>
+                  <PirateAvatar heroId={selectedArtHero.id} size={56} />
+                </div>
+                <div className="flex flex-col items-center justify-center">
+                  <span className="text-[8px] text-slate-400 mb-1">Sprite Chibi 3D</span>
+                  <PirateSprite2D heroId={selectedArtHero.id} width={50} height={66} />
                 </div>
               </div>
 

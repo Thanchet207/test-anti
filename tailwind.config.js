@@ -4,6 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
+        parchment: {
+          50: '#FFFDF7',
+          100: '#F9EFD8',
+          200: '#F5E6C8',
+          300: '#EAD3A8',
+          400: '#DCC08A',
+          500: '#C8A568',
+        },
+        brass: {
+          300: '#F9DC7E',
+          400: '#E5B84B',
+          500: '#D9A441',
+          600: '#B07D23',
+        },
         ocean: {
           950: '#050d17',
           900: '#071320',
@@ -12,10 +26,11 @@ export default {
           600: '#1d4570',
         },
         wood: {
-          900: '#22130c',
-          800: '#351d13',
-          700: '#4e2c1d',
-          600: '#6b3d28',
+          950: '#1A0E07',
+          900: '#2E180B',
+          800: '#4A2812',
+          700: '#6B3E1E',
+          600: '#88512A',
         },
         gold: {
           300: '#fde68a',
@@ -27,7 +42,20 @@ export default {
       keyframes: {
         breathe: {
           '0%, 100%': { transform: 'translateY(0px) scale(1)' },
-          '50%': { transform: 'translateY(-3px) scale(1.02)' },
+          '50%': { transform: 'translateY(-3.5px) scale(1.022)' },
+        },
+        runBob: {
+          '0%, 100%': { transform: 'translateY(0px) rotate(-2deg)' },
+          '50%': { transform: 'translateY(-6px) rotate(3deg)' },
+        },
+        shipBob: {
+          '0%, 100%': { transform: 'translateY(0px) rotate(-0.8deg)' },
+          '50%': { transform: 'translateY(-4px) rotate(1deg)' },
+        },
+        cloudDrift: {
+          '0%': { transform: 'translateX(-18px)' },
+          '50%': { transform: 'translateX(18px)' },
+          '100%': { transform: 'translateX(-18px)' },
         },
         floatUp: {
           '0%': { opacity: '1', transform: 'translateY(0px) scale(0.9)' },
@@ -61,6 +89,9 @@ export default {
       },
       animation: {
         breathe: 'breathe 2.4s ease-in-out infinite',
+        'run-bob': 'runBob 0.42s ease-in-out infinite',
+        'ship-bob': 'shipBob 3.8s ease-in-out infinite',
+        'cloud-drift': 'cloudDrift 14s ease-in-out infinite',
         'float-up': 'floatUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         'screen-shake': 'screenShake 0.32s ease-in-out',
         'hit-flash': 'hitFlash 0.28s ease-out',

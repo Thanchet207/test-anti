@@ -2,6 +2,7 @@ import { BUILTIN_HERO_TEMPLATES, getHeroMap } from './heroes';
 import type {
   BattleRewardBundle,
   BattleUnit,
+  BossComicDialogue,
   HeroTemplate,
   StageThemeId,
 } from '../types/game';
@@ -376,6 +377,7 @@ export function getCampaignStageConfig(chapter: number, stage: number): {
   enemies: BattleUnit[];
   rewards: BattleRewardBundle;
   recommendedPower: number;
+  bossDialogue?: BossComicDialogue;
 } {
   const globalStage = (chapter - 1) * 10 + stage;
   const isBossStage = stage === 5 || stage === 10;
@@ -421,22 +423,25 @@ export function getCampaignStageConfig(chapter: number, stage: number): {
 
   const enemies: BattleUnit[] = [];
   const slots = [0, 1, 2, 3, 4, 5].slice(0, enemyCount);
+  let chosenBossId = chMeta.bossHeroId;
+  let chosenBossName = chMeta.bossTitle;
 
   for (const slot of slots) {
     const isMainBoss = isBossStage && slot === (enemyCount >= 4 ? 3 : 0);
     if (isMainBoss) {
       const bossId = stage === 10 ? chMeta.bossHeroId : frontPool[(chapter + 1) % frontPool.length];
-      enemies.push(
-        createEnemyBattleUnit(
-          bossId,
-          slot,
-          baseLevel + 3,
-          Math.min(15, stars + 1),
-          scale * 1.12,
-          true,
-          stage === 10 ? chMeta.bossTitle : 'Thuyền Phó Tinh Anh'
-        )
+      chosenBossId = bossId;
+      const unit = createEnemyBattleUnit(
+        bossId,
+        slot,
+        baseLevel + 3,
+        Math.min(15, stars + 1),
+        scale * 1.12,
+        true,
+        stage === 10 ? chMeta.bossTitle : 'Thuyền Phó Tinh Anh'
       );
+      chosenBossName = unit.name.replace('[BOSS] ', '');
+      enemies.push(unit);
     } else if (slot < 2) {
       const fId = frontPool[(globalStage + slot) % Math.min(frontPool.length, 2 + chapter)];
       enemies.push(createEnemyBattleUnit(fId, slot, baseLevel, stars, scale));
@@ -461,6 +466,52 @@ export function getCampaignStageConfig(chapter: number, stage: number): {
     soulRefineStones: isBossStage ? 12 + chapter * 3 : 3,
   };
 
+  const chapterBossLines: Record<number, { bossLine: string; allyReply: string }> = {
+    1: {
+      bossLine: 'Kẻ yếu không có quyền chọn cách chết trên Đại Hải Trình! Hãy cho ta thấy kiếm ý của ngươi!',
+      allyReply: 'Băng bọn ta nhất định sẽ vượt qua ngươi để tiến vào Grand Line!',
+    },
+    2: {
+      bossLine: 'Sa mạc này là lãnh địa của ta! Mọi hy vọng của Alabasta đều sẽ hóa thành cát bụi!',
+      allyReply: 'Ta sẽ đánh bay ngươi khỏi bầu trời vương quốc này, Crocodile!',
+    },
+    3: {
+      bossLine: 'Con người không thể chống lại Sấm Sét! Ta chính là Chúa Trời của Skypiea!',
+      allyReply: 'Cao su không sợ sét đâu! Chuông Vàng nhất định sẽ vang lên!',
+    },
+    4: {
+      bossLine: 'Nhân danh Công Lý Bóng Tối CP9, không kẻ nào bước qua Cổng Công Lý mà sống sót!',
+      allyReply: 'Dù phải tuyên chiến cả Thế Giới, bọn ta cũng mang đồng đội trở về!',
+    },
+    5: {
+      bossLine: 'Dung nham Tuyệt Đối sẽ thiêu rụi mọi tàn dư Hải Tặc tại Tổng Bộ Marineford!',
+      allyReply: 'Thời đại Hải Tặc sẽ không bao giờ tắt! Xung phong mở đường máu!',
+    },
+    6: {
+      bossLine: 'Fufufu! Trong Lồng Chim này, kẻ thắng mới chính là Công Lý!',
+      allyReply: 'Ta sẽ phá nát Lồng Chim bằng một đòn Gear 4!',
+    },
+    7: {
+      bossLine: 'Worororo! Tân Tinh nhỏ bé mà dám thách thức Tứ Hoàng trên đỉnh Onigashima sao?!',
+      allyReply: 'Ta là người sẽ vượt qua ngươi và trở thành Vua Hải Tặc!',
+    },
+    8: {
+      bossLine: 'Côn trùng hạ giới dám chạm vào bí mật Thế Kỷ Trống tại Egghead ư?! Hủy diệt chúng!',
+      allyReply: 'Nhịp trống Tự Do đã vang lên rồi! Ra khơi tới Elbaf thôi!',
+    },
+  };
+
+  const bossDialogue: BossComicDialogue | undefined = isBossStage
+    ? {
+        bossHeroId: chosenBossId,
+        bossName: chosenBossName,
+        bossLine:
+          (chapterBossLines[chapter] ?? chapterBossLines[1]).bossLine,
+        allyReply:
+          (chapterBossLines[chapter] ?? chapterBossLines[1]).allyReply,
+      }
+    : undefined;
+
   return {
     globalStage,
     isBossStage,
@@ -468,6 +519,7 @@ export function getCampaignStageConfig(chapter: number, stage: number): {
     enemies,
     rewards,
     recommendedPower,
+    bossDialogue,
   };
 }
 

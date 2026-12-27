@@ -11,6 +11,7 @@ import type {
   StatusAttachment,
   VfxPreset,
 } from '../types/game';
+import { LOW_TIER_HERO_TEMPLATES } from './lowTierHeroes';
 
 // ==================== 6 HỆ & VÒNG KHẮC CHẾ ====================
 
@@ -127,7 +128,7 @@ export const CLASS_META: Record<
   },
 };
 
-// ==================== 6 PHẨM CHẤT CHUẨN (S -> SP) ====================
+// ==================== 9 PHẨM CHẤT ĐẦY ĐỦ (C -> B -> A -> S -> SP) ====================
 
 export const RARITY_META: Record<
   Rarity,
@@ -141,6 +142,33 @@ export const RARITY_META: Record<
     statTierMult: number;
   }
 > = {
+  C: {
+    label: 'C',
+    badgeBg: 'bg-emerald-700 text-white font-bold',
+    cardFrame: 'from-emerald-900/85 via-slate-800 to-slate-950 border-emerald-500/60',
+    glowColor: '#34d399',
+    shardDuplicate: 10,
+    soulDecompose: 40,
+    statTierMult: 0.48,
+  },
+  B: {
+    label: 'B',
+    badgeBg: 'bg-cyan-600 text-white font-extrabold',
+    cardFrame: 'from-cyan-800/90 via-slate-800 to-slate-950 border-cyan-400/70',
+    glowColor: '#22d3ee',
+    shardDuplicate: 15,
+    soulDecompose: 75,
+    statTierMult: 0.62,
+  },
+  A: {
+    label: 'A',
+    badgeBg: 'bg-purple-600 text-white font-extrabold',
+    cardFrame: 'from-purple-800/90 via-slate-900 to-slate-950 border-purple-400/75',
+    glowColor: '#c084fc',
+    shardDuplicate: 20,
+    soulDecompose: 110,
+    statTierMult: 0.75,
+  },
   S: {
     label: 'S',
     badgeBg: 'bg-sky-600 text-white font-extrabold',
@@ -3389,7 +3417,15 @@ const SEEDS: HeroSeed[] = [
   },
 ];
 
-export const BUILTIN_HERO_TEMPLATES: HeroTemplate[] = SEEDS.map((s, idx) => makeHero(s, idx));
+export const HIGH_TIER_HERO_TEMPLATES: HeroTemplate[] = SEEDS.map((s, idx) => ({
+  ...makeHero(s, idx),
+  initialStars: 5,
+}));
+
+export const BUILTIN_HERO_TEMPLATES: HeroTemplate[] = [
+  ...HIGH_TIER_HERO_TEMPLATES,
+  ...LOW_TIER_HERO_TEMPLATES,
+];
 
 export const EXPANSION_L3_HERO_IDS: string[] = BUILTIN_HERO_TEMPLATES.filter(
   (h) => h.isExpansionL3
@@ -3411,20 +3447,20 @@ export function getAllHeroes(customHeroes: HeroTemplate[] = []): HeroTemplate[] 
 }
 
 /**
- * Generate ready-to-paste PixAI transparent PNG character prompt for any of the 52+ heroes!
+ * Generate ready-to-paste Image-to-Image / PixAI Prompt based on the attached 3D White Chibi Mannequin Base Mesh!
  */
 export function generatePixAiPrompt(hero: HeroTemplate): {
   positivePrompt: string;
   negativePrompt: string;
 } {
   const positivePrompt = [
-    'masterpiece, best quality, official One Piece anime game character art, full body standing sprite, 2D cel-shaded anime illustration',
-    hero.pixaiPromptHint || `${hero.name}, ${hero.epithet}, pirate warrior`,
-    'clean solid pure white background, isolated character, crisp bold lineart, vibrant colors, dynamic idle battle pose, entire feet visible',
+    '3D chibi vinyl toy figure built directly on the exact proportions of the white 3D chibi mannequin base mesh (large spherical head 45% of body height, soft rounded torso, short chubby outward-angled arms and legs, smooth soft studio 3D shading and soft foot contact shadow)',
+    hero.pixaiPromptHint || `${hero.name}, ${hero.epithet}, One Piece pirate warrior`,
+    'clean solid pure white background, isolated full-body standing chibi character, vibrant One Piece mobile RPG art style, entire chubby feet visible, ultra-clean edges ready for transparent PNG cutout',
   ].join(', ');
 
   const negativePrompt =
-    'cropped, frame, card border, text, watermark, blurry, 3d render, realistic photo, complex background, scenery, extra limbs, cutoff feet';
+    'realistic human proportions, tall lanky body, cropped, card border, frame, text, watermark, blurry, complex background, scenery, extra limbs, cutoff feet';
 
   return { positivePrompt, negativePrompt };
 }

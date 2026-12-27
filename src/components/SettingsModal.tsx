@@ -475,7 +475,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={handleVersionTap}
                 className="px-3 py-1.5 rounded-full bg-ocean-900/80 border border-slate-800 text-[10px] text-slate-400 font-bold active:scale-95 transition"
               >
-                Huyền Thoại Hải Tặc • v3.0.0 Bá Khí Tự Do (Landscape 16:9){' '}
+                Huyền Thoại Hải Tặc • v4.0.0 Chuẩn Bản Gốc 16:9 & Phôi Chibi 3D{' '}
                 {versionTapCount > 0 && versionTapCount < 5 ? `(${versionTapCount}/5)` : ''}
               </button>
 

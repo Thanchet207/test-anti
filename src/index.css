@@ -25,56 +25,137 @@ body,
   padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: #050d17;
+  background-color: #2e180b;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .pt-safe {
-  padding-top: max(0.35rem, var(--sat));
+  padding-top: max(0.25rem, var(--sat));
 }
 
 .pb-safe {
-  padding-bottom: max(0.35rem, var(--sab));
+  padding-bottom: max(0.25rem, var(--sab));
 }
 
 .pl-safe {
-  padding-left: max(0.5rem, var(--sal));
+  padding-left: max(0.45rem, var(--sal));
 }
 
 .pr-safe {
-  padding-right: max(0.5rem, var(--sar));
+  padding-right: max(0.45rem, var(--sar));
 }
 
 .px-safe {
-  padding-left: max(0.6rem, var(--sal));
-  padding-right: max(0.6rem, var(--sar));
+  padding-left: max(0.5rem, var(--sal));
+  padding-right: max(0.5rem, var(--sar));
 }
 
-/* Custom sleek pirate scrollbar for inner lists */
+/* Custom sleek pirate scrollbar for inner panels */
 .pirate-scroll {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: rgba(245, 158, 11, 0.35) rgba(7, 19, 32, 0.4);
+  scrollbar-color: #b07d23 rgba(107, 62, 30, 0.16);
 }
 
 .pirate-scroll::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 
 .pirate-scroll::-webkit-scrollbar-track {
-  background: rgba(7, 19, 32, 0.4);
-}
-
-.pirate-scroll::-webkit-scrollbar-thumb {
-  background: rgba(245, 158, 11, 0.38);
+  background: rgba(107, 62, 30, 0.14);
   border-radius: 9999px;
 }
 
-/* Nautical wooden plank subtle texture */
+.pirate-scroll::-webkit-scrollbar-thumb {
+  background: #b07d23;
+  border-radius: 9999px;
+}
+
+/* ==================== CHUẨN THẨM MỸ BẢN GỐC HUYỀN THOẠI HẢI TẶC ==================== */
+
+/* Khung gỗ nâu viền vàng đồng (#6B3E1E / #D9A441) */
+.htht-wood-frame {
+  background: linear-gradient(180deg, #7a4722 0%, #583116 55%, #3f220e 100%);
+  border: 2.5px solid #d9a441;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 232, 163, 0.45),
+    inset 0 -2px 0 rgba(26, 14, 7, 0.65),
+    0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+/* Nền giấy da cổ màu kem (#F5E6C8) */
+.htht-parchment {
+  background:
+    radial-gradient(circle at 50% 35%, #fff7e4 0%, #f5e6c8 72%, #ead5ac 100%);
+  border: 2px solid #c9963b;
+  color: #4a2812;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 0 18px rgba(139, 90, 43, 0.14),
+    0 4px 10px rgba(46, 24, 11, 0.2);
+}
+
+.htht-parchment-card {
+  background: linear-gradient(180deg, #fdf3dc 0%, #f2dfb8 100%);
+  border: 1.5px solid #cfa04e;
+  color: #4a2812;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 2px 5px rgba(74, 40, 18, 0.16);
+}
+
+/* Nút bấm nổi 3D màu Vàng / Xanh Lá / Cam chuẩn game gốc */
+.htht-btn-gold {
+  background: linear-gradient(180deg, #ffe577 0%, #f5b935 55%, #d68b14 100%);
+  border: 1.5px solid #8a5108;
+  color: #472206;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.7),
+    0 2.5px 0 #7c4607,
+    0 4px 8px rgba(0, 0, 0, 0.28);
+}
+
+.htht-btn-green {
+  background: linear-gradient(180deg, #7ef059 0%, #3dc229 55%, #238e15 100%);
+  border: 1.5px solid #14590b;
+  color: #ffffff;
+  font-weight: 900;
+  text-shadow: 0 1.5px 2px rgba(10, 48, 5, 0.85);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
+    0 2.5px 0 #14590b,
+    0 4px 8px rgba(0, 0, 0, 0.28);
+}
+
+.htht-btn-orange {
+  background: linear-gradient(180deg, #ffaa4c 0%, #f06518 55%, #c23c0a 100%);
+  border: 1.5px solid #6f1f04;
+  color: #ffffff;
+  font-weight: 900;
+  text-shadow: 0 1.5px 2px rgba(68, 16, 3, 0.88);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 232, 180, 0.55),
+    0 2.5px 0 #6f1f04,
+    0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.htht-stroke-text {
+  color: #ffffff;
+  text-shadow:
+    -1px -1px 0 #231105,
+    1px -1px 0 #231105,
+    -1px 1px 0 #231105,
+    1px 1px 0 #231105,
+    0 2px 3px rgba(0, 0, 0, 0.75);
+}
+
+/* Legacy panel classes preserved for Battle / Admin subpanels */
 .deck-surface {
   background-image:
     linear-gradient(180deg, rgba(12, 31, 53, 0.72) 0%, rgba(7, 19, 32, 0.92) 100%),
@@ -88,12 +169,13 @@ body,
 }
 
 .wood-panel {
-  background: linear-gradient(180deg, #351d13 0%, #22130c 100%);
-  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22), 0 6px 16px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, #6b3e1e 0%, #462610 100%);
+  border-color: #d9a441;
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .ocean-panel {
-  background: linear-gradient(180deg, rgba(19, 47, 79, 0.88) 0%, rgba(9, 24, 41, 0.95) 100%);
+  background: linear-gradient(180deg, rgba(19, 47, 79, 0.9) 0%, rgba(9, 24, 41, 0.96) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
@@ -102,10 +184,10 @@ body,
     transform: translateX(0px);
   }
   50% {
-    transform: translateX(-14px);
+    transform: translateX(-16px);
   }
 }
 
 .animate-wave {
-  animation: waveDrift 5s ease-in-out infinite;
+  animation: waveDrift 4.8s ease-in-out infinite;
 }

@@ -1,6 +1,7 @@
 import { computeDevilFruitBonuses } from '../data/devilFruits';
 import { FACTION_META, getHeroMap } from '../data/heroes';
 import { SKIN_MAP } from '../data/skins';
+import { NAMED_TREASURE_MAP } from '../data/treasuresAndPuppets';
 import { E_TALENT_TREE } from './skillBuilder';
 import type {
   AuraInfo,
@@ -42,21 +43,18 @@ export function getAscensionCost(nextAscension: number): { beli: number; stones:
   return table[nextAscension] ?? { beli: 999999, stones: 3000 };
 }
 
-/**
- * Format Star Label:
- * 1..5 -> "1★".."5★"
- * 6..10 -> "6★".."10★" (Crimson Stars)
- * 11..15 -> "E1".."E5" (Siêu Việt Bá Vương)
- */
 export function formatStarLabel(stars: number): string {
   if (stars > 10) return `E${stars - 10}`;
   return `${stars}★`;
 }
 
-/**
- * Shards required to evolve from currentStars -> currentStars + 1 (up to E5 = 15)
- */
-export function getStarUpCost(currentStars: number): { shards: number; beli: number; breakStones: number } {
+export function getStarUpCost(currentStars: number): {
+  shards: number;
+  beli: number;
+  breakStones: number;
+  puppetStarReq: 5 | 6 | 9 | 10;
+  puppetCountReq: number;
+} {
   const shardTable: Record<number, number> = {
     1: 20,
     2: 30,
@@ -67,16 +65,22 @@ export function getStarUpCost(currentStars: number): { shards: number; beli: num
     7: 130,
     8: 160,
     9: 200,
-    10: 250, // 10★ -> E1
-    11: 300, // E1 -> E2
-    12: 360, // E2 -> E3
-    13: 430, // E3 -> E4
-    14: 520, // E4 -> E5
+    10: 250,
+    11: 300,
+    12: 360,
+    13: 430,
+    14: 520,
   };
   const shards = shardTable[currentStars] ?? 600;
   const beli = currentStars * 22000;
   const breakStones = currentStars >= 10 ? (currentStars - 9) * 120 : 0;
-  return { shards, beli, breakStones };
+
+  // Material requirement if awakening using Phôi Lính Chì (authentic HTHT star awakening)
+  const puppetStarReq: 5 | 6 | 9 | 10 =
+    currentStars >= 10 ? 10 : currentStars === 9 ? 9 : currentStars >= 6 ? 6 : 5;
+  const puppetCountReq = currentStars <= 5 ? 1 : currentStars <= 8 ? 1 : 1;
+
+  return { shards, beli, breakStones, puppetStarReq, puppetCountReq };
 }
 
 export function getTreasureUpgradeCost(currentTreasureStars: number): {
@@ -89,10 +93,6 @@ export function getTreasureUpgradeCost(currentTreasureStars: number): {
   };
 }
 
-/**
- * Hệ Thống Luyện Hồn (Cấp 0 -> Cấp 5):
- * Tăng trực tiếp hệ số % sát thương kỹ năng (+10%/cấp) và mở hiệu ứng ẩn ở Cấp 3 & Cấp 5.
- */
 export function getSoulRefineCost(currentSoulLevel: number): {
   beli: number;
   soulRefineStones: number;
@@ -108,9 +108,21 @@ export function getSoulRefineCost(currentSoulLevel: number): {
 }
 
 export const HAKI_TYPE_META: Record<HakiType, { name: string; colorClass: string }> = {
-  VU_TRANG: { name: 'Haki Vũ Trang', colorClass: 'text-orange-300 border-orange-400/50 bg-orange-950/60' },
-  QUAN_SAT: { name: 'Haki Quan Sát', colorClass: 'text-sky-300 border-sky-400/50 bg-sky-950/60' },
-  BA_VUONG: { name: 'Haki Bá Vương', colorClass: 'text-red-300 border-red-400/60 bg-red-950/70' },
+  VU_TRANG: { name: 'Haki Vũ Trang', colorClass: 'text-orange-700 border-orange-500/60 bg-orange-100' },
+  QUAN_SAT: { name: 'Haki Quan Sát', colorClass: 'text-sky-800 border-sky-500/60 bg-sky-100' },
+  BA_VUONG: { name: 'Haki Bá Vương', colorClass: 'text-red-800 border-red-500/70 bg-red-100' },
+};
+
+const RARITY_SCORE_MULT: Record<Rarity, number> = {
+  C: 0.45,
+  B: 0.62,
+  A: 0.8,
+  S: 1,
+  SS: 1.35,
+  'SS+': 1.55,
+  SSS: 1.85,
+  UR: 2.4,
+  SP: 2.95,
 };
 
 export function rollRefinedHakiStone(): HakiStoneData {
@@ -129,15 +141,7 @@ export function rollRefinedHakiStone(): HakiStoneData {
             : rRoll < 75
               ? 'SS'
               : 'S';
-  const multMap: Record<Rarity, number> = {
-    S: 1,
-    SS: 1.35,
-    'SS+': 1.55,
-    SSS: 1.85,
-    UR: 2.4,
-    SP: 2.95,
-  };
-  const mult = multMap[rarity];
+  const mult = RARITY_SCORE_MULT[rarity];
 
   const extras: HakiStoneData['extraStat'][] = ['CRIT', 'SPD', 'DMG_RED', 'CC_IMMUNE'];
   const extraStat = extras[Math.floor(Math.random() * extras.length)];
@@ -161,8 +165,36 @@ export const EQUIP_SLOT_META: Record<EquipSlot, { label: string; short: string }
   BOOTS: { label: 'Giày Đạp Sóng', short: 'Giày' },
 };
 
+/**
+ * Equipment Tiers (Xanh -> Tím -> Vàng -> Đỏ -> Cam):
+ * C/B (Xanh), A/S (Tím), SS/SS+ (Vàng), SSS/UR (Đỏ), SP (Cam Thần Khí)
+ */
+export const EQUIP_FORGE_CHAIN: Rarity[] = ['B', 'A', 'SS', 'UR', 'SP'];
+
+export function getEquipTierColorLabel(rarity: Rarity): { tierName: string; badgeClass: string } {
+  switch (rarity) {
+    case 'C':
+    case 'B':
+      return { tierName: 'Xanh', badgeClass: 'bg-emerald-600 text-white' };
+    case 'A':
+    case 'S':
+      return { tierName: 'Tím', badgeClass: 'bg-purple-600 text-white' };
+    case 'SS':
+    case 'SS+':
+      return { tierName: 'Vàng', badgeClass: 'bg-amber-500 text-slate-950' };
+    case 'SSS':
+    case 'UR':
+      return { tierName: 'Đỏ', badgeClass: 'bg-red-600 text-white' };
+    case 'SP':
+      return { tierName: 'Cam', badgeClass: 'bg-gradient-to-r from-orange-500 to-amber-400 text-slate-950' };
+  }
+}
+
 export function getEquipmentStats(item: EquipmentItem): Partial<BaseStats> {
   const rarityMult: Record<Rarity, number> = {
+    C: 0.45,
+    B: 0.65,
+    A: 0.85,
     S: 1.0,
     SS: 1.65,
     'SS+': 2.1,
@@ -200,6 +232,9 @@ export function getEquipmentStats(item: EquipmentItem): Partial<BaseStats> {
 
 export function getEquipEnhanceCost(currentEnhance: number, rarity: Rarity): number {
   const rarityFactor: Record<Rarity, number> = {
+    C: 0.5,
+    B: 0.7,
+    A: 0.85,
     S: 1,
     SS: 1.5,
     'SS+': 1.9,
@@ -244,10 +279,9 @@ export function computeHeroStats(
     };
   }
 
-  // Growth multipliers across Level, Ascension, Stars (1..10) & E1..E5 (11..15)
   const levelGrowth = 1 + (owned.level - 1) * 0.085;
   const ascensionMult = 1 + owned.ascension * 0.14;
-  const eTier = Math.max(0, owned.stars - 10); // 0..5
+  const eTier = Math.max(0, owned.stars - 10);
   const starMult =
     1 +
     (owned.stars - 1) * 0.17 +
@@ -277,7 +311,7 @@ export function computeHeroStats(
   let protectLowestAlly = false;
   let turnStartSleepChancePct = 0;
 
-  // Modular Passive Skills (indices 2 and 3)
+  // Modular Passive Skills
   for (const sk of tpl.skills) {
     if (sk.category === 'PASSIVE' && sk.passiveStats) {
       const reqAsc = sk.unlockAscension ?? 0;
@@ -301,7 +335,7 @@ export function computeHeroStats(
     }
   }
 
-  // Chosen E1..E5 Talents
+  // E1..E5 Talents
   for (let tier = 1; tier <= eTier; tier++) {
     const tKey = tier as 1 | 2 | 3 | 4 | 5;
     const choiceIdx = (owned.eTalents?.[tier] ?? 0) as 0 | 1 | 2;
@@ -321,15 +355,61 @@ export function computeHeroStats(
     }
   }
 
-  // Treasure Slot (Bảo Vật 0..10★)
+  // 2-Page Talent Book (Cuồng Bạo / Thủ Ngự / Viện Trợ)
+  if (owned.talentBook) {
+    const tb = owned.talentBook;
+    const [lv0, lv1, lv2] = tb.page1Levels;
+    if (tb.branch === 'CUONG_BAO') {
+      atkPct += lv0 * 1.5 + tb.page2Level * 1.2;
+      crit += Math.round(lv1 * 1.2);
+      atkPct += lv2 * 1.2;
+      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 1) lifestealPct += 15;
+    } else if (tb.branch === 'THU_NGU') {
+      hpPct += lv0 * 2 + tb.page2Level * 1.5;
+      dmgRedPct += lv1 * 1;
+      ccImmunePct += lv2 * 1.5;
+      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 1) counterChancePct += 15;
+      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 2) regenHpPct += 8;
+    } else {
+      spd += lv0 * 2 + tb.page2Level;
+      hpPct += lv1 * 1.6;
+      startRage += lv2 * 3;
+      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 0) startRage += 15;
+      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 2) ccImmunePct += 20;
+    }
+  }
+
+  // Void Imprint (Ấn Ký Luyện Hồn: Công Kích 0/30, Phòng Hộ 0/30, Uy Lực 0/10, Cuồng Phong 0/10, Lõi V1..V4)
+  let voidPowerScore = 0;
+  if (owned.voidImprint) {
+    const vi = owned.voidImprint;
+    atkPct += vi.atkNode * 1.2 + vi.powerNode * 2.0 + vi.coreVLevel * 12;
+    hpPct += vi.defNode * 1.3 + vi.coreVLevel * 14;
+    defPct += vi.defNode * 1.0;
+    crit += Math.round(vi.powerNode * 1.2 + (vi.coreVLevel >= 3 ? 12 : 0));
+    spd += vi.windNode * 2;
+    if (vi.coreVLevel >= 2) dmgRedPct += 12;
+    if (vi.coreVLevel >= 3) startRage += 30;
+    voidPowerScore =
+      (vi.atkNode + vi.defNode) * 85 + (vi.powerNode + vi.windNode) * 160 + vi.coreVLevel * 1800;
+  }
+
+  // Treasure Slot (Bảo Vật 0..10★ + Named Treasure!)
   if (owned.treasureStars > 0) {
     hpPct += owned.treasureStars * 3.5;
     atkPct += owned.treasureStars * 3.5;
     crit += Math.floor(owned.treasureStars * 1.2);
     if (owned.treasureStars >= 5) startRage += 20;
   }
+  if (owned.equippedTreasureId && NAMED_TREASURE_MAP[owned.equippedTreasureId]) {
+    const nt = NAMED_TREASURE_MAP[owned.equippedTreasureId];
+    atkPct += nt.atkPct;
+    hpPct += nt.hpPct;
+    crit += nt.critBonus;
+    spd += nt.spdBonus;
+  }
 
-  // Haki Stone Slot (Đá Haki)
+  // Haki Stone Slot
   if (owned.haki?.unlocked) {
     atkPct += owned.haki.atkPct;
     hpPct += owned.haki.hpPct;
@@ -339,7 +419,7 @@ export function computeHeroStats(
     if (owned.haki.extraStat === 'CC_IMMUNE') ccImmunePct += owned.haki.extraVal;
   }
 
-  // Soul Refine (Luyện Hồn Cấp 1 -> Cấp 5)
+  // Soul Refine
   const soulLv = owned.soulRefineLevel ?? 0;
   if (soulLv > 0) {
     atkPct += soulLv * 6;
@@ -355,7 +435,7 @@ export function computeHeroStats(
     spd += activeSkin.bonusSpd;
   }
 
-  // Equipped Devil Fruit (+1 -> +20, e.g. Trái Ngủ Con Mắt)
+  // Equipped Devil Fruit (+1 -> +20)
   const equippedFruit = devilFruits.find((f) => f.equippedHeroId === owned.heroId);
   if (equippedFruit) {
     const fb = computeDevilFruitBonuses(equippedFruit);
@@ -365,7 +445,7 @@ export function computeHeroStats(
     turnStartSleepChancePct += fb.sleepChancePct;
   }
 
-  // Pirate Crew Class Tech Tree (Băng Hải Tặc)
+  // Fleet Class Tech Tree
   if (guildTech && guildTech[tpl.heroClass]) {
     const gt = guildTech[tpl.heroClass];
     hpPct += gt.hpLv * 2;
@@ -417,6 +497,8 @@ export function computeHeroStats(
       owned.stars * 360 +
       owned.treasureStars * 250 +
       soulLv * 650 +
+      voidPowerScore +
+      (owned.equippedTreasureId ? 950 : 0) +
       (equippedFruit ? equippedFruit.level * 300 : 0) +
       (activeSkin ? 850 : 0)
   );
@@ -442,9 +524,6 @@ export function computeHeroStats(
   };
 }
 
-/**
- * 6-Faction Team Aura Evaluation (Chuẩn Huyền Thoại Hải Tặc)
- */
 export function evaluateTeamAura(
   heroIds: (string | null | undefined)[],
   customHeroes: HeroTemplate[] = []
@@ -492,7 +571,7 @@ export function evaluateTeamAura(
     return {
       id: 'six_factions',
       name: 'Lục Hải Bá Vương (Đủ 6 Hệ)',
-      description: `Hội tụ đủ 6 Hệ: +20% HP, +20% ATK, +12% Giảm ST, +15% Miễn Khống Chế.`,
+      description: `Hội tụ đủ 6 Hệ: +20% Máu, +20% Công, +12% Giảm ST, +15% Miễn Khống.`,
       hpBonusPct: 20 + vipExtra,
       atkBonusPct: 20 + vipExtra,
       dmgRedPct: 12,
@@ -507,7 +586,7 @@ export function evaluateTeamAura(
     return {
       id: 'mono_6',
       name: 'Độc Bá Đại Hải Trình (6 Cùng Hệ)',
-      description: '6 tướng cùng Hệ: +26% HP, +26% ATK, +14% Giảm ST, +15% Miễn Khống Chế.',
+      description: '6 tướng cùng Hệ: +26% Máu, +26% Công, +14% Giảm ST, +15% Miễn Khống.',
       hpBonusPct: 26 + vipExtra,
       atkBonusPct: 26 + vipExtra,
       dmgRedPct: 14,
@@ -522,7 +601,7 @@ export function evaluateTeamAura(
     return {
       id: 'dual_3_3',
       name: 'Song Hệ Liên Minh (3 + 3)',
-      description: '2 cặp 3 tướng cùng Hệ: +18% HP, +18% ATK, +10% Giảm ST, +10% Miễn Khống.',
+      description: '2 cặp 3 tướng cùng Hệ: +18% Máu, +18% Công, +10% Giảm ST, +10% Miễn Khống.',
       hpBonusPct: 18 + vipExtra,
       atkBonusPct: 18 + vipExtra,
       dmgRedPct: 10,
@@ -537,7 +616,7 @@ export function evaluateTeamAura(
     return {
       id: 'tri_2_2_2',
       name: 'Tam Thế Lực Cân Bằng (2 + 2 + 2)',
-      description: '3 cặp 2 tướng cùng Hệ: +16% HP, +16% ATK, +8% Giảm ST, +12% Miễn Khống.',
+      description: '3 cặp 2 tướng cùng Hệ: +16% Máu, +16% Công, +8% Giảm ST, +12% Miễn Khống.',
       hpBonusPct: 16 + vipExtra,
       atkBonusPct: 16 + vipExtra,
       dmgRedPct: 8,
@@ -552,7 +631,7 @@ export function evaluateTeamAura(
     return {
       id: 'quad_4',
       name: `Hạm Đội Tinh Nhuệ (${sorted[0]} Cùng Hệ)`,
-      description: `${sorted[0]} tướng cùng Hệ (+Hệ VIP): +15% HP, +15% ATK, +8% Giảm ST.`,
+      description: `${sorted[0]} tướng cùng Hệ (+Hệ VIP): +15% Máu, +15% Công, +8% Giảm ST.`,
       hpBonusPct: 15 + vipExtra,
       atkBonusPct: 15 + vipExtra,
       dmgRedPct: 8,
@@ -567,7 +646,7 @@ export function evaluateTeamAura(
     return {
       id: 'tri_or_vip',
       name: vipCount >= 2 ? 'Hào Quang Thông Minh - Minh Mẫn' : 'Tam Hải Đồng Minh (3 Cùng Hệ)',
-      description: `+${11 + vipExtra}% HP, +${11 + vipExtra}% ATK, +${vipCount * 5}% Miễn Khống.`,
+      description: `+${11 + vipExtra}% Máu, +${11 + vipExtra}% Công, +${vipCount * 5}% Miễn Khống.`,
       hpBonusPct: 11 + vipExtra,
       atkBonusPct: 11 + vipExtra,
       dmgRedPct: 5,

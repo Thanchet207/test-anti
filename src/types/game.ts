@@ -1,4 +1,5 @@
-export type Rarity = 'S' | 'SS' | 'SS+' | 'SSS' | 'UR' | 'SP';
+/** Đầy đủ Phẩm Chất từ Tướng Hạng Thấp 1★–4★ (C/B/A) đến Tướng 5★+ (S -> SP) */
+export type Rarity = 'C' | 'B' | 'A' | 'S' | 'SS' | 'SS+' | 'SSS' | 'UR' | 'SP';
 
 /** 6 Hệ Chuẩn Huyền Thoại Hải Tặc */
 export type FactionType =
@@ -16,7 +17,15 @@ export type EquipSlot = 'WEAPON' | 'CLOAK' | 'RING' | 'BOOTS';
 
 export type HakiType = 'VU_TRANG' | 'QUAN_SAT' | 'BA_VUONG';
 
-export type NavTab = 'HARBOR' | 'HEROES' | 'BATTLE' | 'GACHA' | 'ACTIVITIES';
+export type NavTab =
+  | 'HARBOR'
+  | 'HEROES'
+  | 'BATTLE'
+  | 'GACHA'
+  | 'ACTIVITIES'
+  | 'SHOP'
+  | 'SHIPS'
+  | 'BAG';
 
 // ==================== MODULAR SKILL BUILDER TYPES ====================
 
@@ -60,10 +69,10 @@ export type StatusEffectType =
   | 'SPD_UP'
   | 'ATK_UP'
   | 'REVIVE'
-  | 'VULNERABLE' // Đánh dấu / Truy Nã (+35% sát thương nhận vào)
-  | 'SUPER_SHIELD' // Giáp Siêu Haki dày
-  | 'CURSE_EOT' // Ấn chú Ngũ Lão Tinh gây sát thương chuẩn cuối lượt
-  | 'STEALTH'; // Lặn / Ẩn thân / Né đòn
+  | 'VULNERABLE'
+  | 'SUPER_SHIELD'
+  | 'CURSE_EOT'
+  | 'STEALTH';
 
 export type VfxPreset =
   | 'HAKI_SLASH'
@@ -75,9 +84,9 @@ export type VfxPreset =
   | 'LASER_BEAM'
   | 'HEAL_AURA'
   | 'METEOR_RAIN'
-  | 'MOTHER_FLAME' // Imu Hủy Diệt Lulusia
-  | 'ABYSS_PENTAGRAM' // Vòng Tròn Ma Pháp Ngũ Lão Tinh
-  | 'JOYBOY_KNOT'; // Nút Thắt Haki Bá Vương Emeth
+  | 'MOTHER_FLAME'
+  | 'ABYSS_PENTAGRAM'
+  | 'JOYBOY_KNOT';
 
 export interface StatusAttachment {
   type: StatusEffectType;
@@ -85,7 +94,7 @@ export interface StatusAttachment {
   duration: number;
   value: number;
   applyToSelfOrAllies?: boolean;
-  ignoreImmunity?: boolean; // Đóng Băng Tuyệt Đối / Thiêu Đốt Không Thể Giải
+  ignoreImmunity?: boolean;
 }
 
 export interface PassiveStatModifier {
@@ -100,10 +109,10 @@ export interface PassiveStatModifier {
   lifestealPct?: number;
   counterChancePct?: number;
   regenHpPct?: number;
-  dodgeChargesPerRound?: number; // Katakuri V2 / Buggy
-  reviveSelfOncePct?: number; // Saturn Gyuki tái sinh 1 lần
-  stealAtkOnDeathPct?: number; // Imu hút 10% công khi có đơn vị tử trận
-  protectLowestAlly?: boolean; // Kuma Egghead đỡ đòn cho đồng đội yếu nhất
+  dodgeChargesPerRound?: number;
+  reviveSelfOncePct?: number;
+  stealAtkOnDeathPct?: number;
+  protectLowestAlly?: boolean;
 }
 
 export interface ModularSkillConfig {
@@ -117,22 +126,67 @@ export interface ModularSkillConfig {
   splashPct?: number;
   pursuitChancePct?: number;
   shieldMaxHpPct?: number;
-  /** SP / Expansion Advanced Skill Modules */
-  ignoreDefPct?: number; // Bỏ qua % giáp (Roger & Râu Trắng 50%)
-  pierceImmortal?: boolean; // Xuyên Bất Tử
-  breakShield?: boolean; // Xóa sạch Khiên mục tiêu (Imu, Punk-05 Atlas)
-  dispelEnemyBuffs?: boolean; // Xóa sạch Buff / Ẩn thân địch (Emeth, Shanks Red)
-  drainRageAmount?: number; // Trừ / hút Nộ địch (100 = đẩy về 0 cho Emeth)
-  neverMiss?: boolean; // 100% Chính xác không thể né (Saint Gunko, Shanks Red)
+  ignoreDefPct?: number;
+  pierceImmortal?: boolean;
+  breakShield?: boolean;
+  dispelEnemyBuffs?: boolean;
+  drainRageAmount?: number;
+  neverMiss?: boolean;
   statuses: StatusAttachment[];
   passiveStats?: PassiveStatModifier;
   unlockAscension?: number;
   vfx: VfxPreset;
-  cutInSubtitle?: string; // Phụ đề cắt cảnh đặc biệt (VD: Kuma & Ivankov hỗ trợ / 5 Ngũ Lão Tinh)
+  cutInSubtitle?: string;
   description: string;
 }
 
-// ==================== HERO VISUAL, SKIN & DATA ====================
+// ==================== 3D CHIBI MANNEQUIN HERO VISUAL SPEC ====================
+
+export type ChibiFaceTrait =
+  | 'standard'
+  | 'luffy_scar'
+  | 'zoro_eye_scar'
+  | 'mihawk_hawk_eyes'
+  | 'doffy_pink_glasses'
+  | 'kizaru_dark_glasses'
+  | 'crocodile_stitch_cigar'
+  | 'shanks_triple_scar'
+  | 'whitebeard_crescent'
+  | 'blackbeard_braids'
+  | 'roger_mustache'
+  | 'sanji_curly_cig'
+  | 'arlong_shark'
+  | 'sogeking_mask'
+  | 'usopp_long_nose'
+  | 'brook_skull'
+  | 'imu_crimson_eyes'
+  | 'buggy_clown_nose'
+  | 'chopper_reindeer'
+  | 'franky_cyborg'
+  | 'tin_soldier_mustache';
+
+export type ChibiHeadAccessory =
+  | 'none'
+  | 'ace_beads_hat'
+  | 'sabo_top_hat'
+  | 'marine_cap'
+  | 'tomoe_drums'
+  | 'buggy_bicorne'
+  | 'sol_shako'
+  | 'oni_horns'
+  | 'crown_shadow'
+  | 'bandit_headband';
+
+export type ChibiBodyStyle =
+  | 'pirate_coat'
+  | 'luffy_vest_xscar'
+  | 'sanji_suit'
+  | 'feather_coat'
+  | 'admiral_justice'
+  | 'mech_cyborg'
+  | 'mermaid_tail'
+  | 'marine_sailor_stripes'
+  | 'sol_nutcracker';
 
 export interface HeroVisualConfig {
   skinColor: string;
@@ -158,6 +212,10 @@ export interface HeroVisualConfig {
     | 'chopper'
     | 'mihawk'
     | 'law'
+    | 'sol_shako'
+    | 'ace_hat'
+    | 'sabo_hat'
+    | 'buggy_hat'
     | 'none';
   hatColor: string;
   coatColor: string;
@@ -166,6 +224,8 @@ export interface HeroVisualConfig {
   weaponType:
     | 'cutlass'
     | 'three_swords'
+    | 'yoru_greatsword'
+    | 'kikoku_nodachi'
     | 'bisento'
     | 'kanabo'
     | 'fist_haki'
@@ -177,27 +237,46 @@ export interface HeroVisualConfig {
     | 'staff'
     | 'griffon'
     | 'hammer_lightning'
-    | 'arrows';
+    | 'arrows'
+    | 'golden_hook'
+    | 'kiribachi_saw'
+    | 'axe_hand'
+    | 'sol_saber';
   scar?: boolean;
   eyepatch?: boolean;
   capeColor?: string;
   auraColor?: string;
-  isDuo?: boolean; // Tướng đôi (Roger & Râu Trắng, Garp & Koby, Luffy & Bonney)
+  isDuo?: boolean;
   duoPartnerColor?: string;
+  /** V4 Chibi 3D Mannequin signature overrides */
+  faceTrait?: ChibiFaceTrait;
+  headAccessory?: ChibiHeadAccessory;
+  bodyStyle?: ChibiBodyStyle;
+  elementalAura?:
+    | 'NONE'
+    | 'FIRE_RED'
+    | 'PHOENIX_BLUE'
+    | 'LIGHTNING_GOLD'
+    | 'CONQUEROR_BLACK_RED'
+    | 'ICE_FROST'
+    | 'DARK_YAMI'
+    | 'NIKA_CLOUDS';
 }
+
+export type HeroVisualSpec = HeroVisualConfig;
 
 export interface HeroSkinDefinition {
   id: string;
   heroId: string;
   name: string;
-  themeLabel: 'TIEC_BE_BOI' | 'EGGHEAD' | 'BA_VUONG_SP';
+  themeLabel: 'TIEC_BE_BOI' | 'EGGHEAD' | 'BA_VUONG_SP' | 'NOEL_LE_HOI';
   bonusHpPct: number;
   bonusAtkPct: number;
   bonusSpd: number;
   visualOverride: Partial<HeroVisualConfig>;
   cutInGradient: string;
   vfxOverride: VfxPreset;
-  unlockDiamonds: number; // 0 = miễn phí / mở sẵn
+  unlockDiamonds: number;
 }
 
 export interface BaseStats {
@@ -215,6 +294,11 @@ export interface HeroTemplate {
   rarity: Rarity;
   faction: FactionType;
   heroClass: HeroClass;
+  /** Default initial star tier (1★..5★) */
+  initialStars?: number;
+  /** Marks Phôi Hình Nhân Lính Chì */
+  isDummySoldiers?: boolean;
+  dummyStars?: 5 | 6 | 9 | 10;
   /** Default canonical asset path: assets/heroes/<id>.png */
   avatarUrl: string;
   battleSpriteUrl?: string;
@@ -241,6 +325,61 @@ export interface HeroArtOverride {
   updatedAt: number;
 }
 
+// ==================== PHÔI HÌNH NHÂN "LÍNH CHÌ" (5★ / 6★ / 9★ / 10★) ====================
+
+export type PuppetStarTier = 5 | 6 | 9 | 10;
+export type PuppetFactionKey = FactionType | 'ALL';
+
+export interface PuppetStackItem {
+  id: string; // e.g. "linh_chi_NHANH_NHEN_5" or "linh_chi_ALL_10"
+  name: string;
+  faction: PuppetFactionKey;
+  stars: PuppetStarTier;
+  count: number;
+}
+
+// ==================== NAMED TREASURES (BẢO VẬT KINH ĐIỂN) ====================
+
+export type NamedTreasureId =
+  | 'mu_mihawk'
+  | 'nhan_hoa_robin'
+  | 'chan_lua_sanji'
+  | 'ao_choang_rau_trang'
+  | 'vanh_dai_nika'
+  | 'la_ban_laugh_tale';
+
+export interface NamedTreasureTemplate {
+  id: NamedTreasureId;
+  name: string;
+  rarity: Rarity;
+  iconEmoji: string;
+  atkPct: number;
+  hpPct: number;
+  critBonus: number;
+  spdBonus: number;
+  desc: string;
+}
+
+// ==================== 2-PAGE TALENT BOOK & VOID IMPRINT (ẤN KÝ LUYỆN HỒN) ====================
+
+export type TalentBookBranch = 'CUONG_BAO' | 'THU_NGU' | 'VIEN_TRO';
+
+export interface HeroTalentBookState {
+  branch: TalentBookBranch;
+  page1Levels: [number, number, number]; // 0..10 each
+  page2EquippedSkillIdx: 0 | 1 | 2;
+  page2Level: number; // 0..10
+}
+
+export interface VoidImprintState {
+  atkNode: number; // Công Kích 0..30
+  defNode: number; // Phòng Hộ 0..30
+  powerNode: number; // Uy Lực 0..10
+  windNode: number; // Cuồng Phong 0..10
+  /** 0..4 unlocked Core V-Nodes (V1, V2, V3, V4 — requires Lính Chì 10★) */
+  coreVLevel: number;
+}
+
 // ==================== DEVIL FRUITS (+1 -> +20) & PETS ====================
 
 export type DevilFruitTemplateId =
@@ -258,7 +397,6 @@ export interface DevilFruitTemplate {
   baseHpPct: number;
   baseAtkPct: number;
   baseSpd: number;
-  /** Chance % at +1 (scales up to +20) to inflict Sleep/Stun on random enemy at turn start */
   turnStartSleepChancePct: number;
   description: string;
 }
@@ -285,7 +423,7 @@ export interface PetTemplate {
   guardianDesc: string;
 }
 
-// ==================== OWNED HERO, TREASURE, HAKI, SOUL REFINE & SKIN ====================
+// ==================== OWNED HERO ====================
 
 export interface HakiStoneData {
   unlocked: boolean;
@@ -300,15 +438,20 @@ export interface HakiStoneData {
 export interface OwnedHero {
   heroId: string;
   level: number;
-  ascension: number; // 0..6
+  ascension: number; // 0..6 (6 ô đột phá Phẩm)
   /** 1..5 Gold Stars, 6..10 Crimson Stars, 11..15 = E1..E5 */
   stars: number;
   eTalents: Record<number, number>;
   treasureStars: number;
+  equippedTreasureId?: NamedTreasureId | null;
   haki: HakiStoneData;
-  /** Hệ Thống Luyện Hồn (Cấp 1 -> Cấp 5): tăng hệ số % sát thương & mở hiệu ứng ẩn */
-  soulRefineLevel: number; // 0..5 (0 = chưa luyện, 1..5 = Cấp 1..5)
+  /** Hệ Thống Luyện Hồn (Cấp 0 -> Cấp 5) & Ấn Ký Luyện Hồn V1..V4 */
+  soulRefineLevel: number;
+  voidImprint?: VoidImprintState;
+  talentBook?: HeroTalentBookState;
   equippedSkinId?: string | null;
+  locked?: boolean;
+  favorite?: boolean;
   spentBeli: number;
   spentExp: number;
   spentStones: number;
@@ -326,7 +469,7 @@ export interface EquipmentItem {
   equippedHeroId: string | null;
 }
 
-// ==================== WARSHIPS (THUYỀN CHIẾN) ====================
+// ==================== WARSHIPS (CHIẾN HẠM) ====================
 
 export type WarshipId =
   | 'going_merry'
@@ -356,6 +499,38 @@ export interface WarshipTemplate {
   basePowerVal: number;
 }
 
+// ==================== HÒM THƯ, TỔNG BỘ ỦY THÁC, SỰ KIỆN & CHAT ====================
+
+export interface MailMessage {
+  id: string;
+  title: string;
+  sender: string;
+  body: string;
+  createdAt: number;
+  read: boolean;
+  claimed: boolean;
+  rewards?: GiftcodeReward;
+}
+
+export interface DispatchBountyQuest {
+  id: string;
+  title: string;
+  stars: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  rewardDiamonds?: number;
+  rewardTreasureStones?: number;
+  rewardBeerMugs?: number;
+  rewardHeroShards?: number;
+  completed: boolean;
+}
+
+export interface ChatLineItem {
+  id: string;
+  sender: string;
+  vip: number;
+  text: string;
+  channel: 'THE_GIOI' | 'HAM_DOI' | 'HE_THONG';
+}
+
 // ==================== GIFTCODES & SAVE STATE ====================
 
 export interface GiftcodeReward {
@@ -370,11 +545,15 @@ export interface GiftcodeReward {
   hakiStones?: number;
   shipStones?: number;
   universalShards?: number;
+  l1Chests?: number;
+  l2Chests?: number;
   l3Chests?: number;
   soulRefineStones?: number;
   unlockPetId?: PetId;
   grantDevilFruit?: { templateId: DevilFruitTemplateId; level: number };
   grantGoroseiShards?: number;
+  grantPuppet10Star?: number;
+  grantPuppet6Star?: number;
 }
 
 export interface GiftcodeDefinition {
@@ -397,38 +576,61 @@ export interface GameResources {
   treasureStones: number;
   hakiStones: number;
   shipStones: number;
-  pirateSouls: number;
+  pirateSouls: number; // Đá Huyết Tế / Hồn Hải Tặc
   arenaCoins: number;
   guildCoins: number;
+  mazeCoins: number; // Xu Mê Cung
+  greatPirateCoins: number; // Xu Đại Hải Tặc
   universalShards: number;
-  /** Vật phẩm mới Bản Mở Rộng Bá Khí Tự Do */
-  l3Chests: number; // Rương L3 Tự Chọn 25 tướng mới
-  soulRefineStones: number; // Đá Luyện Hồn (nâng kỹ năng Lv.1 -> Lv.5)
+  l1Chests: number; // Rương Tướng SS Tự Chọn
+  l2Chests: number; // Rương Tướng SSS/UR Tự Chọn
+  l3Chests: number; // Rương Tướng L3 Mở Rộng SP/UR Tự Chọn
+  soulRefineStones: number; // Đá Luyện Hồn / Ấn Ký
 }
 
 export interface GameSaveState {
   version: number;
   captainName: string;
+  captainLevel: number;
+  vipLevel: number;
+  heroBagCapacity: number;
   soundEnabled: boolean;
+  musicEnabled: boolean;
   adminUnlocked: boolean;
   resources: GameResources;
+  /** Kho Phôi Hình Nhân Lính Chì: key = `${faction}_${stars}` (e.g. "NHANH_NHEN_5", "ALL_10") */
+  puppets: Record<string, number>;
+  /** Kho Bảo Vật đã chế tạo / sở hữu */
+  ownedTreasures: NamedTreasureId[];
   shards: Record<string, number>;
   duplicates: Record<string, number>;
   ownedHeroes: Record<string, OwnedHero>;
   devilFruits: OwnedDevilFruit[];
   unlockedSkins: string[];
   pets: {
-    unlockedLevels: Record<PetId, number>; // 0 = locked, 1..20 = level
+    unlockedLevels: Record<PetId, number>;
     activePetId: PetId | null;
   };
   balancedPvp: {
-    selectedTeam: string[]; // 6 heroIds picked freely from all 77+ heroes
+    selectedTeam: string[];
     wins: number;
   };
   customHeroes: HeroTemplate[];
   customGiftcodes: GiftcodeDefinition[];
   claimedGiftcodes: string[];
   claimedQuests: string[];
+  claimedAchievements: string[];
+  /** Các hoạt động Sự Kiện Sảnh Chính */
+  lobbyEvents: {
+    claimedServer7Days: number[];
+    claimedLogin7Days: number[];
+    claimedMonthlyDays: number[];
+    cakeWishSelectedReward: 'PUPPET_6' | 'L3_CHEST' | 'SOUL_STONES' | 'BEER_10' | 'DIAMONDS_2000';
+    cakeWishClaimedDate: string;
+  };
+  mails: MailMessage[];
+  dispatchQuests: DispatchBountyQuest[];
+  chatHistory: ChatLineItem[];
   equipment: EquipmentItem[];
   formation: (string | null)[];
   ships: {
@@ -531,7 +733,7 @@ export interface BattleUnit {
   heroClass: HeroClass;
   level: number;
   stars: number;
-  soulRefineLevel: number; // 0..5
+  soulRefineLevel: number;
   skinId?: string | null;
   eTalents: Record<number, number>;
   maxHp: number;
@@ -554,7 +756,7 @@ export interface BattleUnit {
   stealAtkOnDeathPct: number;
   protectLowestAlly: boolean;
   turnStartSleepChancePct: number;
-  petGuardianShield: boolean; // U Linh Mã hộ chủ miễn 1 đòn chí tử cho đồng đội ATK cao nhất
+  petGuardianShield: boolean;
   undyingTriggered: boolean;
   isBoss?: boolean;
   statuses: ActiveStatusInstance[];
@@ -611,10 +813,21 @@ export interface BattleRewardBundle {
   shipStones?: number;
   arenaCoins?: number;
   guildCoins?: number;
+  mazeCoins?: number;
+  greatPirateCoins?: number;
   universalShards?: number;
+  l1Chests?: number;
+  l2Chests?: number;
   l3Chests?: number;
   soulRefineStones?: number;
   arenaPointsDelta?: number;
+}
+
+export interface BossComicDialogue {
+  bossHeroId: string;
+  bossName: string;
+  bossLine: string;
+  allyReply: string;
 }
 
 export interface BattleContextInfo {
@@ -629,8 +842,8 @@ export interface BattleContextInfo {
   subtitle: string;
   theme: StageThemeId;
   enemyUnits: BattleUnit[];
-  /** Optional custom pre-built ally units (used in Balanced PvP Lv.350!) */
   overrideAllyUnits?: BattleUnit[];
+  bossDialogue?: BossComicDialogue;
   rewardsOnWin: BattleRewardBundle;
   resourceDungeonKind?: 'BELI' | 'EXP' | 'SHARD';
 }

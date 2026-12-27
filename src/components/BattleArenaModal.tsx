@@ -205,6 +205,15 @@ export const BattleArenaModal: React.FC<BattleArenaModalProps> = ({
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [shakeScreen, setShakeScreen] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showBossComic, setShowBossComic] = useState<boolean>(() =>
+    Boolean(context.bossDialogue)
+  );
+
+  useEffect(() => {
+    if (!showBossComic) return;
+    const t = window.setTimeout(() => setShowBossComic(false), 2600);
+    return () => window.clearTimeout(t);
+  }, [showBossComic]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<CanvasParticle[]>([]);
@@ -646,16 +655,10 @@ export const BattleArenaModal: React.FC<BattleArenaModalProps> = ({
       }`}
     >
       {/* SLIM LANDSCAPE TOP BATTLE HUD */}
-      <div className="pt-safe px-safe pb-1.5 bg-ocean-900/95 border-b border-amber-500/30 flex items-center justify-between gap-2 z-30 shrink-0">
+      <div className="relative pt-safe px-safe pb-1.5 bg-ocean-900/95 border-b border-amber-500/30 flex items-center justify-between gap-2 z-30 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-black text-amber-300 uppercase truncate">
             {context.title}
-          </span>
-          <span className="px-2 py-0.5 rounded bg-ocean-950 border border-slate-700 text-[10px] text-slate-200 font-bold shrink-0">
-            Hiệp <strong className="text-amber-300">{Math.min(battleState.round, MAX_BATTLE_ROUNDS)}</strong>/{MAX_BATTLE_ROUNDS}
-          </span>
-          <span className="text-[10px] text-sky-300 truncate hidden sm:inline">
-            • {palette.label}
           </span>
           {allyAura.active && (
             <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-[9px] font-black text-amber-300 flex items-center gap-1 shrink-0">
@@ -663,6 +666,11 @@ export const BattleArenaModal: React.FC<BattleArenaModalProps> = ({
               <span>{allyAura.name}</span>
             </span>
           )}
+        </div>
+
+        {/* Top-Center: Lượt X/15 */}
+        <div className="px-3 py-0.5 rounded-full htht-wood-frame text-[11px] font-black text-amber-200 shrink-0">
+          Lượt <span className="text-yellow-300">{Math.min(battleState.round, MAX_BATTLE_ROUNDS)}</span>/{MAX_BATTLE_ROUNDS}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -829,6 +837,36 @@ export const BattleArenaModal: React.FC<BattleArenaModalProps> = ({
           ref={canvasRef}
           className="absolute inset-0 w-full h-full pointer-events-none z-30"
         />
+
+        {/* MANGA / COMIC SPEECH BUBBLE DIALOGUE WHEN ENCOUNTERING STAGE BOSS */}
+        {showBossComic && context.bossDialogue && !battleState.finished && (
+          <div
+            onClick={() => setShowBossComic(false)}
+            className="absolute inset-x-6 top-2.5 z-35 flex items-center justify-between gap-4 cursor-pointer"
+          >
+            {/* Ally Reply Comic Bubble (Left) */}
+            <div className="max-w-[330px] rounded-2xl bg-white text-slate-950 border-[2.5px] border-slate-950 px-3 py-1.5 shadow-[4px_4px_0_#0f172a] flex items-center gap-2">
+              <PirateAvatar
+                heroId={effectiveAllyUnits[0]?.heroId || 'luffy_snakeman'}
+                size={38}
+              />
+              <div className="text-[10px] font-black leading-snug">
+                &ldquo;{context.bossDialogue.allyReply}&rdquo;
+              </div>
+            </div>
+
+            {/* Boss Threat Comic Bubble (Right) */}
+            <div className="max-w-[360px] rounded-2xl bg-amber-100 text-red-950 border-[2.5px] border-red-950 px-3 py-1.5 shadow-[4px_4px_0_#450a0a] flex items-center gap-2">
+              <div className="text-[10px] font-black leading-snug text-right">
+                <div className="text-[9px] uppercase text-red-700">
+                  [BOSS] {context.bossDialogue.bossName}
+                </div>
+                &ldquo;{context.bossDialogue.bossLine}&rdquo;
+              </div>
+              <PirateAvatar heroId={context.bossDialogue.bossHeroId} size={40} />
+            </div>
+          </div>
+        )}
 
         {/* 0.5s DARKENED ULTIMATE / SKIN / PET / WARSHIP CUT-IN BANNER */}
         {cutInBanner && (
