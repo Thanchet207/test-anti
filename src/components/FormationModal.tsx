@@ -219,7 +219,7 @@ export const FormationModal: React.FC<FormationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-1.5 px-safe pt-safe pb-safe">
-      <div className="w-full h-full max-w-[890px] max-h-[415px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full h-full max-w-[890px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         {/* Header + Live Faction Aura Buff Line */}
         <div className="px-3 py-1 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">

@@ -20,7 +20,12 @@ import {
   setDoc,
   type Firestore,
 } from 'firebase/firestore';
-import type { GameSaveState, HeroArtOverride } from '../types/game';
+import type {
+  GameSaveState,
+  GiftcodeDefinition,
+  HeroArtOverride,
+  HeroTemplate,
+} from '../types/game';
 
 const FIREBASE_CONFIG_KEY = 'htht_firebase_config_v2';
 const ADMIN_EMAILS_KEY = 'htht_admin_emails_v2';
@@ -94,7 +99,7 @@ export function getStoredFirebaseConfig(): FirebaseOptions | null {
 
 export function saveFirebaseConfigJson(rawJson: string): { ok: boolean; message: string } {
   try {
-    // Support pasting either pure JSON or `const firebaseConfig = { ... }` snippet
+    // Support pasting either pure JSON or `const firebaseConfig = { ... }` snippet without corrupting `https://` values
     const braceStart = rawJson.indexOf('{');
     const braceEnd = rawJson.lastIndexOf('}');
     if (braceStart === -1 || braceEnd === -1) {
@@ -102,8 +107,8 @@ export function saveFirebaseConfigJson(rawJson: string): { ok: boolean; message:
     }
     const candidate = rawJson
       .slice(braceStart, braceEnd + 1)
-      .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
-      .replace(/'/g, '"')
+      .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"')
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
       .replace(/,\s*}/g, '}');
 
     const parsed = JSON.parse(candidate) as FirebaseOptions;
@@ -343,6 +348,86 @@ export async function fetchCloudArenaLeaderboardSafely(): Promise<
     });
   } catch {
     return [];
+  }
+}
+
+const LOCAL_ADMIN_POOL_CACHE_KEY = 'htht_global_admin_pool_v4';
+
+export async function syncGlobalAdminPoolSafely(
+  customHeroes: HeroTemplate[],
+  customGiftcodes: GiftcodeDefinition[]
+): Promise<{ syncedToCloud: boolean; message: string }> {
+  const payload = {
+    customHeroes,
+    customGiftcodes,
+    updatedAt: Date.now(),
+  };
+
+  try {
+    localStorage.setItem(LOCAL_ADMIN_POOL_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore quota
+  }
+
+  if (!firestoreDb || !currentStatus.userUid) {
+    return {
+      syncedToCloud: false,
+      message: 'Đã lưu Kho Tướng & Giftcode Admin vào bộ nhớ Local an toàn.',
+    };
+  }
+
+  try {
+    const ref = doc(firestoreDb, 'htht_global_config', 'admin_pool_v4');
+    await setDoc(ref, payload, { merge: true });
+    return {
+      syncedToCloud: true,
+      message: 'Đã đồng bộ Kho Tướng & Giftcode Admin lên Firebase Cloud!',
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Permission Denied';
+    emitStatus({
+      mode: 'LOCAL_FALLBACK',
+      lastError: `Admin Pool Local Fallback (${msg})`,
+    });
+    return {
+      syncedToCloud: false,
+      message: 'Firestore giới hạn quyền ghi — đã tự động lưu Kho Admin vào LocalStorage.',
+    };
+  }
+}
+
+export async function fetchGlobalAdminPoolSafely(): Promise<{
+  customHeroes: HeroTemplate[];
+  customGiftcodes: GiftcodeDefinition[];
+} | null> {
+  if (firestoreDb) {
+    try {
+      const ref = doc(firestoreDb, 'htht_global_config', 'admin_pool_v4');
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const data = snap.data();
+        return {
+          customHeroes: Array.isArray(data.customHeroes) ? (data.customHeroes as HeroTemplate[]) : [],
+          customGiftcodes: Array.isArray(data.customGiftcodes)
+            ? (data.customGiftcodes as GiftcodeDefinition[])
+            : [],
+        };
+      }
+    } catch {
+      // gracefully fall through to local cache
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_ADMIN_POOL_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      customHeroes: Array.isArray(parsed.customHeroes) ? parsed.customHeroes : [],
+      customGiftcodes: Array.isArray(parsed.customGiftcodes) ? parsed.customGiftcodes : [],
+    };
+  } catch {
+    return null;
   }
 }
 

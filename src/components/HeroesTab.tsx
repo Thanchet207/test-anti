@@ -40,7 +40,11 @@ import {
   TALENT_BOOK_META,
   VOID_CORE_V_DESCRIPTIONS,
 } from '../data/treasuresAndPuppets';
-import { E_TALENT_TREE, VFX_PRESET_META } from '../engine/skillBuilder';
+import {
+  computeScaledSkillPreview,
+  E_TALENT_TREE,
+  VFX_PRESET_META,
+} from '../engine/skillBuilder';
 import {
   computeHeroStats,
   EQUIP_SLOT_META,
@@ -52,6 +56,8 @@ import {
   getMaxLevelForAscension,
   getStarUpCost,
   getTreasureUpgradeCost,
+  getVoidImprintCoreCost,
+  getVoidImprintNodeCost,
   HAKI_TYPE_META,
 } from '../engine/stats';
 import type {
@@ -197,7 +203,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
     if (!selectedOwned) {
       return (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 px-safe pt-safe pb-safe">
-          <div className="w-full h-full max-w-[850px] max-h-[405px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+          <div className="w-full h-full max-w-[850px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
             <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <RarityBadge rarity={selectedTpl.rarity} />
@@ -293,10 +299,21 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
     const eTier = Math.max(0, selectedOwned.stars - 10);
     const slots: EquipSlot[] = ['WEAPON', 'CLOAK', 'BOOTS', 'RING'];
     const inspectedSkill = selectedTpl.skills[selectedSkillIdx] ?? selectedTpl.skills[1];
+    const inspectedPreview = computeScaledSkillPreview(
+      inspectedSkill,
+      selectedOwned.soulRefineLevel ?? 0,
+      vi.coreVLevel
+    );
+    const ultimatePreview = computeScaledSkillPreview(
+      selectedTpl.skills[1],
+      selectedOwned.soulRefineLevel ?? 0,
+      vi.coreVLevel
+    );
+    const voidNodeSum = vi.atkNode + vi.defNode + vi.powerNode + vi.windNode;
 
     return (
       <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-1.5 px-safe pt-safe pb-safe">
-        <div className="w-full h-full max-w-[890px] max-h-[415px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+        <div className="w-full h-full max-w-[890px] max-h-[calc(100dvh-12px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
           {/* Header */}
           <div className="px-3 py-1 bg-gradient-to-r from-[#5a3216] via-[#784520] to-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -549,12 +566,28 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                     </div>
 
                     <div className="rounded-lg bg-amber-50/90 border border-amber-500/60 p-1.5 text-[10px]">
-                      <div className="font-black text-red-900 flex items-center justify-between">
-                        <span>{inspectedSkill.name}</span>
-                        <span className="text-[9px] text-amber-800">
+                      <div className="font-black text-red-900 flex items-center justify-between gap-1">
+                        <span className="truncate">{inspectedSkill.name}</span>
+                        <span className="text-[9px] text-amber-800 shrink-0">
                           {VFX_PRESET_META[inspectedSkill.vfx].label}
                         </span>
                       </div>
+                      {inspectedSkill.category !== 'PASSIVE' &&
+                        inspectedSkill.primaryEffect !== 'NONE' && (
+                          <div className="flex items-center flex-wrap gap-1 mt-0.5 text-[9px] font-black">
+                            <span className="px-1.5 py-0.2 rounded bg-red-100 text-red-900 border border-red-300">
+                              Hệ số: {inspectedSkill.powerPct}%
+                              {inspectedPreview.scaledPowerPct > inspectedSkill.powerPct
+                                ? ` ➔ ${inspectedPreview.scaledPowerPct}%`
+                                : ''}
+                            </span>
+                            {inspectedPreview.summaryTag && (
+                              <span className="px-1.5 py-0.2 rounded bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-300">
+                                LH Cấp {inspectedPreview.effectiveSoulLevel}: {inspectedPreview.summaryTag}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       <div className="text-wood-800 leading-snug mt-0.5">
                         {inspectedSkill.description}
                       </div>
@@ -896,25 +929,36 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                     <div className="relative z-10 grid grid-cols-4 gap-1.5 mb-2">
                       {(
                         [
-                          { key: 'atkNode' as const, label: 'Công Kích', cur: vi.atkNode, max: 30, cost: 8 },
-                          { key: 'defNode' as const, label: 'Phòng Hộ', cur: vi.defNode, max: 30, cost: 8 },
-                          { key: 'powerNode' as const, label: 'Uy Lực', cur: vi.powerNode, max: 10, cost: 15 },
-                          { key: 'windNode' as const, label: 'Cuồng Phong', cur: vi.windNode, max: 10, cost: 15 },
+                          { key: 'atkNode' as const, label: 'Công Kích', cur: vi.atkNode },
+                          { key: 'defNode' as const, label: 'Phòng Hộ', cur: vi.defNode },
+                          { key: 'powerNode' as const, label: 'Uy Lực', cur: vi.powerNode },
+                          { key: 'windNode' as const, label: 'Cuồng Phong', cur: vi.windNode },
                         ]
-                      ).map((nd) => (
-                        <button
-                          key={nd.key}
-                          disabled={nd.cur >= nd.max || save.resources.soulRefineStones < nd.cost}
-                          onClick={() => onUpgradeVoidImprintNode(selectedOwned.heroId, nd.key)}
-                          className="rounded-xl bg-purple-950/85 border border-fuchsia-400/60 p-1.5 text-center active:scale-95 disabled:opacity-50"
-                        >
-                          <div className="text-[9px] font-black text-amber-300">{nd.label}</div>
-                          <div className="text-xs font-black text-white">
-                            {nd.cur}/{nd.max}
-                          </div>
-                          <div className="text-[8px] text-fuchsia-200">+{nd.cost} Đá LH</div>
-                        </button>
-                      ))}
+                      ).map((nd) => {
+                        const ndCost = getVoidImprintNodeCost(nd.key, nd.cur);
+                        const canAffordNode =
+                          nd.cur < ndCost.maxLv &&
+                          save.resources.soulRefineStones >= ndCost.soulRefineStones &&
+                          save.resources.beli >= ndCost.beli;
+                        return (
+                          <button
+                            key={nd.key}
+                            disabled={!canAffordNode}
+                            onClick={() => onUpgradeVoidImprintNode(selectedOwned.heroId, nd.key)}
+                            className="rounded-xl bg-purple-950/85 border border-fuchsia-400/60 p-1.5 text-center active:scale-95 disabled:opacity-50"
+                          >
+                            <div className="text-[9px] font-black text-amber-300">{nd.label}</div>
+                            <div className="text-xs font-black text-white">
+                              {nd.cur}/{ndCost.maxLv}
+                            </div>
+                            <div className="text-[8px] text-fuchsia-200 leading-tight">
+                              {nd.cur >= ndCost.maxLv
+                                ? 'MAX'
+                                : `${ndCost.soulRefineStones} Đá • ${(ndCost.beli / 1000).toFixed(0)}K`}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {/* 4 Large Core Nodes V1 -> V2 -> V3 -> V4 (Requires Lính Chì 10★) */}
@@ -923,13 +967,15 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                         const unlocked = vi.coreVLevel >= vTier;
                         const isNext = vi.coreVLevel === vTier - 1;
                         const vMeta = VOID_CORE_V_DESCRIPTIONS[vTier];
+                        const coreCost = getVoidImprintCoreCost(vTier);
+                        const nodeSumOk = voidNodeSum >= coreCost.minNodeSumReq;
                         return (
                           <button
                             key={vTier}
                             id={isNext ? 'btn-void-core-upgrade' : undefined}
                             disabled={!isNext}
                             onClick={() => onUpgradeVoidImprintNode(selectedOwned.heroId, 'coreV')}
-                            className={`py-2 px-1 rounded-2xl border-2 flex flex-col items-center transition ${
+                            className={`py-1.5 px-1 rounded-2xl border-2 flex flex-col items-center transition ${
                               unlocked
                                 ? 'bg-gradient-to-b from-fuchsia-500 to-amber-500 border-yellow-200 text-slate-950 shadow-lg'
                                 : isNext
@@ -939,7 +985,11 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                           >
                             <span className="text-xs font-black">{vMeta.label}</span>
                             <span className="text-[8px] font-bold">
-                              {unlocked ? 'Đã Thức Tỉnh' : '1 LC 10★'}
+                              {unlocked
+                                ? 'Đã Thức Tỉnh'
+                                : !nodeSumOk
+                                  ? `Cần ${voidNodeSum}/${coreCost.minNodeSumReq} Đ`
+                                  : `${coreCost.tenStarPuppets} LC 10★`}
                             </span>
                           </button>
                         );
@@ -947,23 +997,41 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                     </div>
                   </div>
 
-                  {/* Next Core V Description */}
-                  <div className="rounded-xl htht-parchment-card p-2 text-[10px]">
+                  {/* Next Core V Description + Live Ultimate Scaled Preview */}
+                  <div className="rounded-xl htht-parchment-card p-2 text-[10px] space-y-1">
                     {vi.coreVLevel < 4 ? (
-                      <>
-                        <div className="font-black text-red-900">
-                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].title}
-                        </div>
-                        <div className="text-wood-800">
-                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].desc} ( Phí:{' '}
-                          {VOID_CORE_V_DESCRIPTIONS[(vi.coreVLevel + 1) as 1 | 2 | 3 | 4].soulStoneCost} Đá LH + 1 Lính Chì 10★)
-                        </div>
-                      </>
+                      (() => {
+                        const nextV = (vi.coreVLevel + 1) as 1 | 2 | 3 | 4;
+                        const nextCost = getVoidImprintCoreCost(nextV);
+                        return (
+                          <>
+                            <div className="font-black text-red-900 flex items-center justify-between gap-1">
+                              <span>{VOID_CORE_V_DESCRIPTIONS[nextV].title}</span>
+                              <span className="text-[9px] text-fuchsia-900">
+                                Tổng điểm Ấn: {voidNodeSum}/{nextCost.minNodeSumReq}
+                              </span>
+                            </div>
+                            <div className="text-wood-800">
+                              {VOID_CORE_V_DESCRIPTIONS[nextV].desc} (Phí: {nextCost.soulRefineStones} Đá LH +{' '}
+                              {(nextCost.beli / 1000).toFixed(0)}K Beli + {nextCost.tenStarPuppets} Lính Chì 10★)
+                            </div>
+                          </>
+                        );
+                      })()
                     ) : (
                       <div className="font-black text-emerald-900">
-                        ✔ Đã khai mở hoàn toàn Ấn Ký Lõi V4 (Tuyệt Kỹ Xuyên Bất Tử &amp; +40% Uy Lực)!
+                        ✔ Đã khai mở hoàn toàn Ấn Ký Lõi V4 (Tuyệt Kỹ Xuyên Bất Tử &amp; +50% Uy Lực)!
                       </div>
                     )}
+                    <div className="pt-1 border-t border-amber-700/20 text-[9px] font-black text-purple-900 flex items-center justify-between gap-1">
+                      <span className="truncate">
+                        ⚡ Tuyệt Kỹ 【{selectedTpl.skills[1].name}】: {selectedTpl.skills[1].powerPct}% ➔{' '}
+                        {ultimatePreview.scaledPowerPct}%
+                      </span>
+                      {ultimatePreview.summaryTag && (
+                        <span className="shrink-0 text-fuchsia-800">{ultimatePreview.summaryTag}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

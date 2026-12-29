@@ -307,6 +307,26 @@ export function resolveHeroVisualSpec(
     spec.bodyStyle = 'marine_sailor_stripes';
   }
 
+  if (id.includes('sogeking')) {
+    spec.faceTrait = 'sogeking_mask';
+    spec.weaponType = 'slingshot';
+  }
+
+  if (
+    id.includes('coby') ||
+    id.includes('tan_binh_hai_quan') ||
+    id.includes('phao_thu_hai_quan') ||
+    id.includes('linh_kiem_hai_quan') ||
+    id.includes('helmeppo')
+  ) {
+    spec.bodyStyle = spec.bodyStyle ?? 'marine_sailor_stripes';
+    if (spec.hatType === 'none') spec.hatType = 'admiral';
+  }
+
+  if (id.includes('ulti') || id.includes('dorry')) {
+    spec.hairStyle = 'horned';
+  }
+
   return spec;
 }
 

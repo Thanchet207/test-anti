@@ -701,6 +701,13 @@ export interface ComputedHeroStats extends BaseStats {
   stealAtkOnDeathPct: number;
   protectLowestAlly: boolean;
   turnStartSleepChancePct: number;
+  /** Optional Phase 1 combat modifiers from 2-Page Talent Book & Void Imprint */
+  ultDmgBonusPct?: number;
+  executeLowHpBonusPct?: number;
+  killRageGain?: number;
+  extraIgnoreDefPct?: number;
+  openingShieldMaxHpPct?: number;
+  healPowerBonusPct?: number;
 }
 
 export type StageThemeId =
@@ -758,6 +765,12 @@ export interface BattleUnit {
   turnStartSleepChancePct: number;
   petGuardianShield: boolean;
   undyingTriggered: boolean;
+  ultDmgBonusPct?: number;
+  executeLowHpBonusPct?: number;
+  killRageGain?: number;
+  extraIgnoreDefPct?: number;
+  openingShieldMaxHpPct?: number;
+  healPowerBonusPct?: number;
   isBoss?: boolean;
   statuses: ActiveStatusInstance[];
   statsRecord: {

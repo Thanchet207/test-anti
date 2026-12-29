@@ -302,3 +302,105 @@ export function buildModularSkill(params: {
     description: describeModularSkill({ ...base, description: params.description }),
   };
 }
+
+/**
+ * Combines direct Soul Refine level (0..5) and Void Imprint Core V-Level (0..4: V1->2, V2->3, V3->4, V4->5)
+ * into a unified effective Soul Refine tier (0..5).
+ */
+export function resolveEffectiveSoulRefineLevel(
+  soulRefineLevel = 0,
+  coreVLevel = 0
+): number {
+  const mappedFromVoid =
+    coreVLevel >= 4 ? 5 : coreVLevel === 3 ? 4 : coreVLevel === 2 ? 3 : coreVLevel === 1 ? 2 : 0;
+  return Math.max(0, Math.min(5, Math.max(soulRefineLevel, mappedFromVoid)));
+}
+
+export interface ScaledSkillPreview {
+  effectiveSoulLevel: number;
+  scaledPowerPct: number;
+  bonusIgnoreDefPct: number;
+  extraSingleTargets: number;
+  unlockedPierceImmortal: boolean;
+  summaryTag: string;
+}
+
+/**
+ * Computes exact skill coefficients after Soul Refine (Lv.1-5) & Void Imprint (V1-V4),
+ * shared between 6v6 battle execution and Hero Detail / Admin UI previews.
+ */
+export function computeScaledSkillPreview(
+  skill: ModularSkillConfig,
+  soulRefineLevel = 0,
+  coreVLevel = 0
+): ScaledSkillPreview {
+  const effectiveSoulLevel = resolveEffectiveSoulRefineLevel(soulRefineLevel, coreVLevel);
+  const mult = 1 + effectiveSoulLevel * 0.1;
+  const scaledPowerPct = Math.round(skill.powerPct * mult);
+  const bonusIgnoreDefPct = effectiveSoulLevel >= 3 ? 15 : 0;
+  const isSingleEnemySkill =
+    skill.primaryEffect !== 'NONE' &&
+    (skill.target === 'SINGLE_FRONT' ||
+      skill.target === 'LOWEST_HP_ENEMY' ||
+      skill.target === 'HIGHEST_ATK_ENEMY');
+  const extraSingleTargets = effectiveSoulLevel >= 3 && isSingleEnemySkill ? 1 : 0;
+  const unlockedPierceImmortal = Boolean(
+    skill.pierceImmortal || (skill.category === 'ULTIMATE' && effectiveSoulLevel >= 5)
+  );
+
+  const tags: string[] = [];
+  if (effectiveSoulLevel > 0) tags.push(`+${effectiveSoulLevel * 10}% Hệ số`);
+  if (bonusIgnoreDefPct > 0) tags.push(`+${bonusIgnoreDefPct}% Xuyên Giáp`);
+  if (extraSingleTargets > 0) tags.push(`+${extraSingleTargets} Mục tiêu`);
+  if (unlockedPierceImmortal) tags.push('Xuyên Bất Tử');
+
+  return {
+    effectiveSoulLevel,
+    scaledPowerPct,
+    bonusIgnoreDefPct,
+    extraSingleTargets,
+    unlockedPierceImmortal,
+    summaryTag: tags.join(' • '),
+  };
+}
+
+/**
+ * Validates and sanitizes a ModularSkillConfig created via Admin Hero & Skill Creator.
+ */
+export function validateModularSkillConfig(cfg: ModularSkillConfig): {
+  valid: boolean;
+  normalized: ModularSkillConfig;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  if (!cfg.id || !cfg.id.trim()) errors.push('Thiếu mã ID kỹ năng.');
+  if (!cfg.name || !cfg.name.trim()) errors.push('Thiếu tên kỹ năng.');
+
+  const clampedPower = Math.max(0, Math.min(1200, Math.round(Number(cfg.powerPct) || 0)));
+  const safeStatuses: StatusAttachment[] = Array.isArray(cfg.statuses)
+    ? cfg.statuses.map((st) => ({
+        ...st,
+        chance: Math.max(0.05, Math.min(1, Number(st.chance) || 0.5)),
+        duration: Math.max(0, Math.min(5, Math.round(Number(st.duration) || 1))),
+        value: Math.max(0, Math.min(500, Math.round(Number(st.value) || 0))),
+      }))
+    : [];
+
+  const normalizedBase: Omit<ModularSkillConfig, 'description'> = {
+    ...cfg,
+    id: cfg.id.trim() || `skill_${Date.now()}`,
+    name: cfg.name.trim() || 'Chiêu Thức Hải Tặc',
+    powerPct: clampedPower,
+    statuses: safeStatuses,
+  };
+
+  return {
+    valid: errors.length === 0,
+    normalized: {
+      ...normalizedBase,
+      description: describeModularSkill({ ...normalizedBase, description: cfg.description }),
+    },
+    errors,
+  };
+}
+

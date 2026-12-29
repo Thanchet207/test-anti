@@ -77,10 +77,45 @@ export function getStarUpCost(currentStars: number): {
 
   // Material requirement if awakening using Phôi Lính Chì (authentic HTHT star awakening)
   const puppetStarReq: 5 | 6 | 9 | 10 =
-    currentStars >= 10 ? 10 : currentStars === 9 ? 9 : currentStars >= 6 ? 6 : 5;
-  const puppetCountReq = currentStars <= 5 ? 1 : currentStars <= 8 ? 1 : 1;
+    currentStars >= 12
+      ? 10
+      : currentStars >= 9
+        ? 9
+        : currentStars >= 6
+          ? 6
+          : 5;
+  const puppetCountReq = currentStars === 8 ? 2 : 1;
 
   return { shards, beli, breakStones, puppetStarReq, puppetCountReq };
+}
+
+export function getVoidImprintNodeCost(
+  node: 'atkNode' | 'defNode' | 'powerNode' | 'windNode',
+  currentLv: number
+): { soulRefineStones: number; beli: number; maxLv: number } {
+  const isMajor = node === 'powerNode' || node === 'windNode';
+  const maxLv = isMajor ? 10 : 30;
+  const soulRefineStones = isMajor ? 25 + currentLv * 12 : 10 + Math.floor(currentLv * 3.5);
+  const beli = isMajor ? 35_000 + currentLv * 18_000 : 12_000 + currentLv * 6_500;
+  return { soulRefineStones, beli, maxLv };
+}
+
+export function getVoidImprintCoreCost(nextCoreVLevel: 1 | 2 | 3 | 4): {
+  tenStarPuppets: number;
+  soulRefineStones: number;
+  beli: number;
+  minNodeSumReq: number;
+} {
+  const table: Record<
+    1 | 2 | 3 | 4,
+    { tenStarPuppets: number; soulRefineStones: number; beli: number; minNodeSumReq: number }
+  > = {
+    1: { tenStarPuppets: 1, soulRefineStones: 80, beli: 150_000, minNodeSumReq: 0 },
+    2: { tenStarPuppets: 1, soulRefineStones: 140, beli: 300_000, minNodeSumReq: 10 },
+    3: { tenStarPuppets: 1, soulRefineStones: 220, beli: 550_000, minNodeSumReq: 25 },
+    4: { tenStarPuppets: 1, soulRefineStones: 320, beli: 900_000, minNodeSumReq: 40 },
+  };
+  return table[nextCoreVLevel];
 }
 
 export function getTreasureUpgradeCost(currentTreasureStars: number): {
@@ -310,6 +345,12 @@ export function computeHeroStats(
   let stealAtkOnDeathPct = 0;
   let protectLowestAlly = false;
   let turnStartSleepChancePct = 0;
+  let ultDmgBonusPct = 0;
+  let executeLowHpBonusPct = 0;
+  let killRageGain = 0;
+  let extraIgnoreDefPct = 0;
+  let openingShieldMaxHpPct = 0;
+  let healPowerBonusPct = 0;
 
   // Modular Passive Skills
   for (const sk of tpl.skills) {
@@ -355,27 +396,45 @@ export function computeHeroStats(
     }
   }
 
-  // 2-Page Talent Book (Cuồng Bạo / Thủ Ngự / Viện Trợ)
+  // 2-Page Talent Book (Cuồng Bạo / Thủ Ngự / Viện Trợ) — Full Page 1 & Page 2 Mechanics
   if (owned.talentBook) {
     const tb = owned.talentBook;
     const [lv0, lv1, lv2] = tb.page1Levels;
+    const p2Scale = 1 + tb.page2Level * 0.05;
     if (tb.branch === 'CUONG_BAO') {
       atkPct += lv0 * 1.5 + tb.page2Level * 1.2;
       crit += Math.round(lv1 * 1.2);
-      atkPct += lv2 * 1.2;
-      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 1) lifestealPct += 15;
+      ultDmgBonusPct += lv2 * 2;
+      if (tb.page2Level > 0) {
+        if (tb.page2EquippedSkillIdx === 0) executeLowHpBonusPct += Math.round(22 * p2Scale);
+        if (tb.page2EquippedSkillIdx === 1) {
+          lifestealPct += 15;
+          killRageGain += 25;
+        }
+        if (tb.page2EquippedSkillIdx === 2) extraIgnoreDefPct += Math.round(18 * p2Scale);
+      }
     } else if (tb.branch === 'THU_NGU') {
       hpPct += lv0 * 2 + tb.page2Level * 1.5;
       dmgRedPct += lv1 * 1;
       ccImmunePct += lv2 * 1.5;
-      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 1) counterChancePct += 15;
-      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 2) regenHpPct += 8;
+      if (tb.page2Level > 0) {
+        if (tb.page2EquippedSkillIdx === 0) openingShieldMaxHpPct += Math.round(18 * p2Scale);
+        if (tb.page2EquippedSkillIdx === 1) counterChancePct += 15;
+        if (tb.page2EquippedSkillIdx === 2) regenHpPct += 8;
+      }
     } else {
       spd += lv0 * 2 + tb.page2Level;
       hpPct += lv1 * 1.6;
+      healPowerBonusPct += Math.round(lv1 * 1.6);
       startRage += lv2 * 3;
-      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 0) startRage += 15;
-      if (tb.page2Level > 0 && tb.page2EquippedSkillIdx === 2) ccImmunePct += 20;
+      if (tb.page2Level > 0) {
+        if (tb.page2EquippedSkillIdx === 0) {
+          startRage += 15;
+          spd += 8;
+        }
+        if (tb.page2EquippedSkillIdx === 1) healPowerBonusPct += Math.round(20 * p2Scale);
+        if (tb.page2EquippedSkillIdx === 2) ccImmunePct += 20;
+      }
     }
   }
 
@@ -521,6 +580,12 @@ export function computeHeroStats(
     stealAtkOnDeathPct,
     protectLowestAlly,
     turnStartSleepChancePct,
+    ultDmgBonusPct,
+    executeLowHpBonusPct,
+    killRageGain,
+    extraIgnoreDefPct,
+    openingShieldMaxHpPct,
+    healPowerBonusPct,
   };
 }
 

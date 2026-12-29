@@ -2,7 +2,7 @@ import { CLASS_META, doesFactionCounter, getHeroMap } from '../data/heroes';
 import { PET_MAP } from '../data/pets';
 import { WARSHIP_MAP } from '../data/ships';
 import { SKIN_MAP } from '../data/skins';
-import { STATUS_EFFECT_META } from './skillBuilder';
+import { resolveEffectiveSoulRefineLevel, STATUS_EFFECT_META } from './skillBuilder';
 import { computeHeroStats, evaluateTeamAura } from './stats';
 import type {
   BattleActionEvent,
@@ -67,6 +67,10 @@ export function buildAllyBattleUnits(
       guildTech,
       devilFruits
     );
+    const openingShield = computed.openingShieldMaxHpPct
+      ? Math.round((computed.hp * computed.openingShieldMaxHpPct) / 100)
+      : 0;
+
     units.push({
       uid: `ally_${slotIndex}_${heroId}`,
       side: 'ALLY',
@@ -79,13 +83,9 @@ export function buildAllyBattleUnits(
       heroClass: tpl.heroClass,
       level: owned.level,
       stars: owned.stars,
-      soulRefineLevel: Math.max(
+      soulRefineLevel: resolveEffectiveSoulRefineLevel(
         owned.soulRefineLevel ?? 0,
-        (owned.voidImprint?.coreVLevel ?? 0) >= 4
-          ? 5
-          : (owned.voidImprint?.coreVLevel ?? 0) >= 2
-            ? 3
-            : (owned.voidImprint?.coreVLevel ?? 0)
+        owned.voidImprint?.coreVLevel ?? 0
       ),
       skinId: owned.equippedSkinId ?? null,
       eTalents: owned.eTalents ?? {},
@@ -98,7 +98,7 @@ export function buildAllyBattleUnits(
       dmgRedPct: computed.dmgRedPct,
       ccImmunePct: computed.ccImmunePct,
       rage: Math.min(100, computed.startRage),
-      shield: 0,
+      shield: openingShield,
       lifestealPct: computed.lifestealPct,
       counterChancePct: computed.counterChancePct,
       regenHpPct: computed.regenHpPct,
@@ -111,6 +111,12 @@ export function buildAllyBattleUnits(
       turnStartSleepChancePct: computed.turnStartSleepChancePct,
       petGuardianShield: false,
       undyingTriggered: false,
+      ultDmgBonusPct: computed.ultDmgBonusPct ?? 0,
+      executeLowHpBonusPct: computed.executeLowHpBonusPct ?? 0,
+      killRageGain: computed.killRageGain ?? 0,
+      extraIgnoreDefPct: computed.extraIgnoreDefPct ?? 0,
+      openingShieldMaxHpPct: computed.openingShieldMaxHpPct ?? 0,
+      healPowerBonusPct: computed.healPowerBonusPct ?? 0,
       statuses: [],
       statsRecord: {
         damageDealt: 0,
@@ -355,7 +361,13 @@ function applyDamageToUnit(
       mkPopup(target.uid, 'TÁI SINH GYUKI!', 'HEAL');
     } else {
       target.hp = 0;
-      if (actor) actor.statsRecord.kills += 1;
+      if (actor) {
+        actor.statsRecord.kills += 1;
+        if ((actor.killRageGain ?? 0) > 0 && actor.hp > 0) {
+          actor.rage = Math.min(100, actor.rage + (actor.killRageGain ?? 0));
+          mkPopup(actor.uid, `+${actor.killRageGain} NỘ HẠ GỤC!`, 'STATUS');
+        }
+      }
       triggerDeathObservers(target, state, mkPopup);
     }
   } else {
@@ -382,7 +394,7 @@ function applyDamageToUnit(
     if (actor.side === 'ALLY') {
       state.totalAllyDamageDealt += dmg;
     }
-  } else {
+  } else if (target.side === 'ENEMY') {
     state.totalAllyDamageDealt += dmg;
   }
 
@@ -810,18 +822,20 @@ export function stepBattleAction(
     }
   }
 
-  // Soul Refine (Luyện Hồn Cấp 1 -> Cấp 5) Skill Power & Hidden Mechanics!
+  // Soul Refine (Luyện Hồn Cấp 1 -> Cấp 5) & Talent Book Skill Power + Hidden Mechanics!
   const soulLv = actor.soulRefineLevel ?? 0;
   const soulSkillMult = 1 + soulLv * 0.1; // +10% power per level (up to +50% at Lv.5)
-  const effectivePowerPct = Math.round(skill.powerPct * soulSkillMult);
+  const ultTalentMult = canCastUltimate ? 1 + (actor.ultDmgBonusPct ?? 0) / 100 : 1;
+  const effectivePowerPct = Math.round(skill.powerPct * soulSkillMult * ultTalentMult);
   const effectivePierceImmortal = Boolean(
     skill.pierceImmortal || (canCastUltimate && soulLv >= 5)
   );
   const effectiveIgnoreDefPct = Math.min(
-    80,
-    (skill.ignoreDefPct ?? 0) + (soulLv >= 3 ? 15 : 0)
+    85,
+    (skill.ignoreDefPct ?? 0) + (soulLv >= 3 ? 15 : 0) + (actor.extraIgnoreDefPct ?? 0)
   );
   const actorIgnoresDmgRed = actor.heroId === 'mars_itsumade';
+  const healShieldMult = 1 + (actor.healPowerBonusPct ?? 0) / 100;
 
   const atkUp = actor.statuses.find((s) => s.type === 'ATK_UP' && s.turns > 0)?.value ?? 0;
   const atkDown = actor.statuses.find((s) => s.type === 'ATK_DOWN' && s.turns > 0)?.value ?? 0;
@@ -856,7 +870,7 @@ export function stepBattleAction(
     for (const target of targets) {
       if (target.hp <= 0) continue;
       if (skill.primaryEffect === 'SHIELD_HP') {
-        const sh = Math.round((target.maxHp * effectivePowerPct) / 100);
+        const sh = Math.round(((target.maxHp * effectivePowerPct) / 100) * healShieldMult);
         target.shield += sh;
         totalAmount += sh;
         mkPopup(target.uid, `+Khiên ${sh.toLocaleString('vi-VN')}`, 'SHIELD');
@@ -865,7 +879,10 @@ export function stepBattleAction(
           skill.primaryEffect === 'HEAL_LOST_HP'
             ? Math.round(((target.maxHp - target.hp) * effectivePowerPct) / 100 + effectiveAtk * 0.5)
             : Math.round((effectiveAtk * effectivePowerPct) / 100);
-        const finalHeal = Math.max(25, Math.round(rawHeal * (hasStatus(target, 'BLEED') ? 0.65 : 1)));
+        const finalHeal = Math.max(
+          25,
+          Math.round(rawHeal * healShieldMult * (hasStatus(target, 'BLEED') ? 0.65 : 1))
+        );
         target.hp = Math.min(target.maxHp, target.hp + finalHeal);
         actor.statsRecord.healingDone += finalHeal;
         totalAmount += finalHeal;
@@ -873,7 +890,7 @@ export function stepBattleAction(
       }
 
       if (skill.shieldMaxHpPct) {
-        const extraSh = Math.round((target.maxHp * skill.shieldMaxHpPct) / 100);
+        const extraSh = Math.round(((target.maxHp * skill.shieldMaxHpPct) / 100) * healShieldMult);
         target.shield += extraSh;
       }
     }
@@ -917,8 +934,11 @@ export function stepBattleAction(
         }
       }
 
-      // Future Sight Dodge Charges (Katakuri V2 / Buggy) — bypassed by neverMiss!
-      if (!skill.neverMiss && target.dodgeChargesLeft > 0) {
+      const isCounter = doesFactionCounter(actor.faction, target.faction);
+      const counterPiercesDodge = isCounter && Math.random() * 100 < 15;
+
+      // Future Sight Dodge Charges (Katakuri V2 / Buggy) — bypassed by neverMiss or +15% faction-counter accuracy!
+      if (!skill.neverMiss && !counterPiercesDodge && target.dodgeChargesLeft > 0) {
         target.dodgeChargesLeft -= 1;
         mkPopup(target.uid, 'NÉ THẤU THỊ!', 'STATUS');
         if (target.heroId === 'katakuri_v2' && actor.hp > 0) {
@@ -940,16 +960,19 @@ export function stepBattleAction(
         continue;
       }
 
-      const isCounter = doesFactionCounter(actor.faction, target.faction);
       const critChance = actor.crit + (isCounter ? 15 : 0);
       const isCrit = Math.random() * 100 < critChance;
       if (isCrit) hasCrit = true;
+      const executeMult =
+        (actor.executeLowHpBonusPct ?? 0) > 0 && target.hp / target.maxHp < 0.5
+          ? 1 + (actor.executeLowHpBonusPct ?? 0) / 100
+          : 1;
 
       let rawDmg = 0;
       if (skill.primaryEffect === 'TRUE_DMG_MAX_HP') {
         rawDmg = Math.min(
           effectiveAtk * 4.6,
-          Math.round((target.maxHp * effectivePowerPct) / 100)
+          Math.round(((target.maxHp * effectivePowerPct) / 100) * executeMult)
         );
       } else {
         const defDown = target.statuses.find((s) => s.type === 'DEF_DOWN' && s.turns > 0)?.value ?? 0;
@@ -963,6 +986,7 @@ export function stepBattleAction(
             (isCounter ? 1.25 : 1) *
             (isCrit ? 1.55 : 1) *
             (hadShieldBroken ? 1.3 : 1) *
+            executeMult *
             variance
         );
       }

@@ -37,7 +37,6 @@ import {
   makeDefaultTalentBook,
   makeDefaultVoidImprint,
   PUPPET_STAR_TIERS,
-  VOID_CORE_V_DESCRIPTIONS,
 } from './data/treasuresAndPuppets';
 import { buildAllyBattleUnits } from './engine/battleEngine';
 import {
@@ -48,10 +47,12 @@ import {
   loadSaveState,
   makeDefaultOwnedHero,
   persistSaveState,
+  recalculateHeroRefund,
   rollTavernGacha,
   type GachaGateType,
   type GachaPullItem,
 } from './engine/saveStore';
+import { resolveEffectiveSoulRefineLevel } from './engine/skillBuilder';
 import {
   formatStarLabel,
   getAscensionCost,
@@ -60,13 +61,17 @@ import {
   getMaxLevelForAscension,
   getStarUpCost,
   getTreasureUpgradeCost,
+  getVoidImprintCoreCost,
+  getVoidImprintNodeCost,
   rollRefinedHakiStone,
 } from './engine/stats';
 import {
+  fetchGlobalAdminPoolSafely,
   initFirebaseSafely,
   isEmailAdmin,
   loadAllHeroArtOverrides,
   subscribeCloudStatus,
+  syncGlobalAdminPoolSafely,
   syncSaveToFirestoreSafely,
   type CloudSyncStatus,
 } from './services/storage';
@@ -127,6 +132,27 @@ export const App: React.FC = () => {
     const unsub = subscribeCloudStatus(setCloudStatus);
     initFirebaseSafely();
     void loadAllHeroArtOverrides().then(setArtOverrides);
+    void fetchGlobalAdminPoolSafely().then((pool) => {
+      if (!pool) return;
+      if (pool.customHeroes.length === 0 && pool.customGiftcodes.length === 0) return;
+      setSave((prev) => {
+        const existingHeroIds = new Set(prev.customHeroes.map((h) => h.id));
+        const mergedHeroes = [
+          ...prev.customHeroes,
+          ...pool.customHeroes.filter((h) => !existingHeroIds.has(h.id)),
+        ];
+        const existingCodes = new Set(prev.customGiftcodes.map((g) => g.code));
+        const mergedCodes = [
+          ...prev.customGiftcodes,
+          ...pool.customGiftcodes.filter((g) => !existingCodes.has(g.code)),
+        ];
+        return {
+          ...prev,
+          customHeroes: mergedHeroes,
+          customGiftcodes: mergedCodes,
+        };
+      });
+    });
     return unsub;
   }, []);
 
@@ -844,9 +870,21 @@ export const App: React.FC = () => {
     if (node === 'coreV') {
       if (vi.coreVLevel >= 4) return;
       const nextV = (vi.coreVLevel + 1) as 1 | 2 | 3 | 4;
-      const soulCost = VOID_CORE_V_DESCRIPTIONS[nextV].soulStoneCost;
-      if (save.resources.soulRefineStones < soulCost) {
-        notify(`Cần ${soulCost} Đá Luyện Hồn để mở Ấn Ký Lõi V${nextV}!`);
+      const coreCost = getVoidImprintCoreCost(nextV);
+      const nodeSum = vi.atkNode + vi.defNode + vi.powerNode + vi.windNode;
+      if (nodeSum < coreCost.minNodeSumReq) {
+        notify(
+          `Cần tổng điểm Ấn Ký ${nodeSum}/${coreCost.minNodeSumReq} để khai mở Lõi V${nextV}!`
+        );
+        return;
+      }
+      if (
+        save.resources.soulRefineStones < coreCost.soulRefineStones ||
+        save.resources.beli < coreCost.beli
+      ) {
+        notify(
+          `Cần ${coreCost.soulRefineStones} Đá Luyện Hồn & ${(coreCost.beli / 1000).toFixed(0)}K Beli để mở Lõi V${nextV}!`
+        );
         return;
       }
       const afterPuppet = consumeAnyTenStarPuppet(save.puppets, tpl.faction);
@@ -861,14 +899,16 @@ export const App: React.FC = () => {
         puppets: afterPuppet,
         resources: {
           ...prev.resources,
-          soulRefineStones: prev.resources.soulRefineStones - soulCost,
+          beli: prev.resources.beli - coreCost.beli,
+          soulRefineStones: prev.resources.soulRefineStones - coreCost.soulRefineStones,
         },
         ownedHeroes: {
           ...prev.ownedHeroes,
           [heroId]: {
             ...owned,
-            soulRefineLevel: Math.max(owned.soulRefineLevel ?? 0, nextV >= 4 ? 5 : nextV + 1),
-            spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + soulCost,
+            soulRefineLevel: resolveEffectiveSoulRefineLevel(owned.soulRefineLevel ?? 0, nextV),
+            spentBeli: (owned.spentBeli ?? 0) + coreCost.beli,
+            spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + coreCost.soulRefineStones,
             voidImprint: { ...vi, coreVLevel: nextV },
           },
         },
@@ -877,22 +917,29 @@ export const App: React.FC = () => {
       return;
     }
 
-    const max = node === 'atkNode' || node === 'defNode' ? 30 : 10;
-    const cost = node === 'atkNode' || node === 'defNode' ? 8 : 15;
-    if (vi[node] >= max || save.resources.soulRefineStones < cost) return;
+    const ndCost = getVoidImprintNodeCost(node, vi[node]);
+    if (
+      vi[node] >= ndCost.maxLv ||
+      save.resources.soulRefineStones < ndCost.soulRefineStones ||
+      save.resources.beli < ndCost.beli
+    ) {
+      return;
+    }
 
     soundEngine.playUpgrade();
     setSave((prev) => ({
       ...prev,
       resources: {
         ...prev.resources,
-        soulRefineStones: prev.resources.soulRefineStones - cost,
+        beli: prev.resources.beli - ndCost.beli,
+        soulRefineStones: prev.resources.soulRefineStones - ndCost.soulRefineStones,
       },
       ownedHeroes: {
         ...prev.ownedHeroes,
         [heroId]: {
           ...owned,
-          spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + cost,
+          spentBeli: (owned.spentBeli ?? 0) + ndCost.beli,
+          spentSoulRefineStones: (owned.spentSoulRefineStones ?? 0) + ndCost.soulRefineStones,
           voidImprint: { ...vi, [node]: vi[node] + 1 },
         },
       },
@@ -1064,18 +1111,27 @@ export const App: React.FC = () => {
     const owned = save.ownedHeroes[heroId];
     if (!owned) return;
 
+    const refund = recalculateHeroRefund(owned);
+    const tenStarKey = getPuppetKey('ALL', 10);
+
     soundEngine.playUpgrade();
     setSave((prev) => ({
       ...prev,
+      puppets:
+        refund.tenStarPuppets > 0
+          ? {
+              ...prev.puppets,
+              [tenStarKey]: (prev.puppets[tenStarKey] ?? 0) + refund.tenStarPuppets,
+            }
+          : prev.puppets,
       resources: {
         ...prev.resources,
-        beli: prev.resources.beli + owned.spentBeli,
-        heroExp: prev.resources.heroExp + owned.spentExp,
-        breakStones: prev.resources.breakStones + owned.spentStones,
-        treasureStones: prev.resources.treasureStones + owned.spentTreasureStones,
-        hakiStones: prev.resources.hakiStones + owned.spentHakiStones,
-        soulRefineStones:
-          prev.resources.soulRefineStones + (owned.spentSoulRefineStones ?? 0),
+        beli: prev.resources.beli + refund.beli,
+        heroExp: prev.resources.heroExp + refund.heroExp,
+        breakStones: prev.resources.breakStones + refund.breakStones,
+        treasureStones: prev.resources.treasureStones + refund.treasureStones,
+        hakiStones: prev.resources.hakiStones + refund.hakiStones,
+        soulRefineStones: prev.resources.soulRefineStones + refund.soulRefineStones,
       },
       equipment: prev.equipment.map((e) =>
         e.equippedHeroId === heroId ? { ...e, equippedHeroId: null } : e
@@ -1094,7 +1150,12 @@ export const App: React.FC = () => {
         },
       },
     }));
-    notify('Hoàn trả 100% Beli, Đá EXP, Đá ĐP, Trang bị, Bảo vật & Đá Luyện Hồn!');
+    notify(
+      `Hoàn trả 100%: +${refund.beli.toLocaleString('vi-VN')} Beli, +${refund.heroExp.toLocaleString('vi-VN')} EXP` +
+        (refund.soulRefineStones > 0 ? `, +${refund.soulRefineStones} Đá LH` : '') +
+        (refund.tenStarPuppets > 0 ? `, +${refund.tenStarPuppets} Lính Chì 10★` : '') +
+        '!'
+    );
   };
 
   const handleEquipDevilFruit = (heroId: string, fruitUid: string | null) => {
@@ -2255,22 +2316,28 @@ export const App: React.FC = () => {
           onMaxAllHeroesToE5={handleAdminMaxAllE5}
           onUnlockAllExpansionGear={handleAdminUnlockAllExpansionGear}
           onSaveCustomHero={(hero: HeroTemplate) =>
-            setSave((prev) => ({
-              ...prev,
-              customHeroes: [hero, ...prev.customHeroes.filter((c) => c.id !== hero.id)],
-              ownedHeroes: {
-                ...prev.ownedHeroes,
-                [hero.id]: makeDefaultOwnedHero(hero.id, 20, 5),
-              },
-            }))
+            setSave((prev) => {
+              const nextCustomHeroes = [hero, ...prev.customHeroes.filter((c) => c.id !== hero.id)];
+              void syncGlobalAdminPoolSafely(nextCustomHeroes, prev.customGiftcodes);
+              return {
+                ...prev,
+                customHeroes: nextCustomHeroes,
+                ownedHeroes: {
+                  ...prev.ownedHeroes,
+                  [hero.id]: makeDefaultOwnedHero(hero.id, 20, 5),
+                },
+              };
+            })
           }
           onDeleteCustomHero={(heroId: string) =>
             setSave((prev) => {
               const nextOwned = { ...prev.ownedHeroes };
               delete nextOwned[heroId];
+              const nextCustomHeroes = prev.customHeroes.filter((c) => c.id !== heroId);
+              void syncGlobalAdminPoolSafely(nextCustomHeroes, prev.customGiftcodes);
               return {
                 ...prev,
-                customHeroes: prev.customHeroes.filter((c) => c.id !== heroId),
+                customHeroes: nextCustomHeroes,
                 ownedHeroes: nextOwned,
                 formation: prev.formation.map((id) => (id === heroId ? null : id)),
               };
@@ -2278,10 +2345,17 @@ export const App: React.FC = () => {
           }
           onUpdateArtOverrides={setArtOverrides}
           onCreateCustomGiftcode={(gc: GiftcodeDefinition) =>
-            setSave((prev) => ({
-              ...prev,
-              customGiftcodes: [gc, ...prev.customGiftcodes.filter((x) => x.code !== gc.code)],
-            }))
+            setSave((prev) => {
+              const nextCustomGiftcodes = [
+                gc,
+                ...prev.customGiftcodes.filter((x) => x.code !== gc.code),
+              ];
+              void syncGlobalAdminPoolSafely(prev.customHeroes, nextCustomGiftcodes);
+              return {
+                ...prev,
+                customGiftcodes: nextCustomGiftcodes,
+              };
+            })
           }
           onClose={() => setShowAdmin(false)}
         />

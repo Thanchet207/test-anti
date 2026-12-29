@@ -63,10 +63,10 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: "Huyền Thoại Hải Tặc - Build #${{ github.run_number }}"
           body: |
-            Bản build APK tự động cho **Huyền Thoại Hải Tặc v3.0 — Bản Mở Rộng: Bá Khí Tự Do (Landscape 16:9 Toàn Màn Hình)**.
-            - Màn hình ngang `sensorLandscape` toàn màn hình ẩn thanh trạng thái (`100dvw x 100dvh`).
-            - Đầy đủ **77 Tướng** (52 tướng gốc + 25 tướng SP/UR/SS+ Arc Egghead – Elbaf – Ngũ Lão Tinh).
-            - Thú Cưng Chiến Đấu (**U Linh Mã**), Trái Ác Quỷ +20 (**Trái Ngủ**), **Luyện Hồn Kỹ Năng**, **Skin Đổi Cut-in Nộ**, **PvP Cân Bằng E5 Lv.350** & **Rương L3**.
+            Bản build APK tự động cho **Huyền Thoại Hải Tặc v4.0 — Chuẩn Bản Gốc 16:9, Phôi Chibi 3D, Lính Chì & 103 Tướng**.
+            - Giao diện màn hình ngang `sensorLandscape` (`100dvw x 100dvh`), Sảnh Chính Bãi Biển & Tàu Thousand Sunny.
+            - Đầy đủ **103 Tướng (`1★ C` → `SP`)**, **Phôi Hình Nhân Lính Chì `SOL` (`5★/6★/9★/10★`)** đủ 6 Hệ & Vạn Năng, tạo hình Phôi Chibi 3D thống nhất.
+            - Động cơ chiến đấu 6v6 nâng cấp (đủ 9 tuyệt kỹ Sách Thiên Phú 2 Trang, Ấn Ký Luyện Hồn `V1–V4`, Hoàn Trả 100% cả Lính Chì `10★`, Admin Pool Cloud-Local).
             - Tải trực tiếp file `.apk` bên dưới về điện thoại Android để cài đặt.
           files: HuyenThoaiHaiTac-build-*.apk
 

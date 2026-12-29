@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Cloud,
   Copy,
   Crown,
   Database,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import chibiMannequinRefUrl from '../assets/chibi-mannequin-ref.png';
 import {
   CLASS_META,
   FACTION_META,
@@ -26,6 +28,7 @@ import {
   PRIMARY_EFFECT_LABELS,
   SKILL_TARGET_LABELS,
   STATUS_EFFECT_META,
+  validateModularSkillConfig,
   VFX_PRESET_META,
 } from '../engine/skillBuilder';
 import {
@@ -34,6 +37,7 @@ import {
   getAdminEmails,
   saveAdminEmails,
   saveHeroArtOverride,
+  syncGlobalAdminPoolSafely,
 } from '../services/storage';
 import type {
   FactionType,
@@ -212,6 +216,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       },
     });
 
+    const checkedSkills = [sk1, sk2, sk3, sk4].map((sk) => validateModularSkillConfig(sk));
+    const firstErr = checkedSkills.find((r) => !r.valid);
+    if (firstErr) {
+      flash(`Lỗi cấu hình kỹ năng: ${firstErr.errors.join(' ')}`);
+      return;
+    }
+
     const newHero: HeroTemplate = {
       id: slug,
       name: cName.trim(),
@@ -227,7 +238,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         spd: Number(cSpd) || 135,
         crit: Number(cCrit) || 25,
       },
-      skills: [sk1, sk2, sk3, sk4],
+      skills: [
+        checkedSkills[0].normalized,
+        checkedSkills[1].normalized,
+        checkedSkills[2].normalized,
+        checkedSkills[3].normalized,
+      ],
       visual: {
         skinColor: '#eab676',
         hairColor: cHairColor,
@@ -247,7 +263,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     };
 
     onSaveCustomHero(newHero);
-    flash(`Đã tạo tướng 【${newHero.name}】 và đồng bộ ngay vào Kho Tướng, Rương L3 + Pool Gacha!`);
+    flash(`Đã tạo & kiểm định tướng 【${newHero.name}】 đồng bộ vào Kho Tướng, Rương L3 + Pool Gacha!`);
   };
 
   const handleArtFileUpload = async (
@@ -378,11 +394,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   onClick={() => {
                     soundEngine.playUpgrade();
                     onUnlockAllHeroes();
-                    flash(`Đã mở khóa toàn bộ ${allHeroes.length} tướng (52 gốc + 25 SP/UR mới)!`);
+                    flash(`Đã mở khóa toàn bộ ${allHeroes.length} tướng (26 1★–4★ + 52 Gốc + 25 Mới)!`);
                   }}
                   className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 text-xs font-black active:scale-95 transition shadow"
                 >
-                  Mở Khóa Toàn Bộ {allHeroes.length} Tướng (52 Gốc + 25 Mới)
+                  Mở Khóa Toàn Bộ {allHeroes.length} Tướng (1★–4★ + 52 Gốc + 25 Mới)
                 </button>
 
                 <button
@@ -419,6 +435,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 text-xs font-black active:scale-95 transition shadow"
                 >
                   💂 Bơm +10 Phôi Lính Chì (5★/6★/9★/10★) Đủ 6 Hệ
+                </button>
+                <button
+                  id="btn-admin-sync-pool"
+                  onClick={async () => {
+                    soundEngine.playClick();
+                    const res = await syncGlobalAdminPoolSafely(
+                      save.customHeroes,
+                      save.customGiftcodes
+                    );
+                    flash(res.message);
+                  }}
+                  className="w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-black flex items-center justify-center gap-1.5 active:scale-95 transition shadow"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  <span>
+                    Đồng Bộ Kho Admin ({save.customHeroes.length} Tướng • {save.customGiftcodes.length} Code)
+                  </span>
                 </button>
               </div>
 
@@ -576,7 +609,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         type="number"
                         value={f.val}
                         onChange={(e) => f.set(Number(e.target.value))}
-                        className={`w-full rounded bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] ${f.cls}`}
+                        className={`w-full rounded bg-ocean-950 border border-slate-700 px-1 py-1 text-[10px] font-bold ${f.cls}`}
                       />
                     </div>
                   ))}
@@ -835,7 +868,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <div className="flex flex-col items-center justify-center">
                   <span className="text-[8px] text-slate-400 mb-1">Phôi Chibi 3D Gốc</span>
                   <img
-                    src="./assets/chibi-mannequin-ref.png"
+                    src={chibiMannequinRefUrl}
                     alt="Phôi Chibi 3D Trắng"
                     className="w-12 h-16 object-contain rounded bg-white p-0.5"
                   />
@@ -1011,23 +1044,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-6 gap-1.5">
                 <div>
                   <label className="text-[9px] text-sky-300">Kim Cương</label>
                   <input
                     type="number"
                     value={gcDiamonds}
                     onChange={(e) => setGcDiamonds(Number(e.target.value))}
-                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] text-white"
+                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1 py-1 text-[10px] font-bold text-white"
                   />
                 </div>
-                <div>
+                <div className="col-span-2">
                   <label className="text-[9px] text-amber-300">Beli</label>
                   <input
                     type="number"
                     value={gcBeli}
                     onChange={(e) => setGcBeli(Number(e.target.value))}
-                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] text-white"
+                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[10px] font-bold text-white"
                   />
                 </div>
                 <div>
@@ -1036,7 +1069,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     type="number"
                     value={gcBeers}
                     onChange={(e) => setGcBeers(Number(e.target.value))}
-                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] text-white"
+                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1 py-1 text-[10px] font-bold text-white"
                   />
                 </div>
                 <div>
@@ -1045,7 +1078,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     type="number"
                     value={gcSandals}
                     onChange={(e) => setGcSandals(Number(e.target.value))}
-                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] text-white"
+                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1 py-1 text-[10px] font-bold text-white"
                   />
                 </div>
                 <div>
@@ -1054,7 +1087,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     type="number"
                     value={gcL3}
                     onChange={(e) => setGcL3(Number(e.target.value))}
-                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1.5 py-1 text-[11px] text-white"
+                    className="w-full rounded-lg bg-ocean-950 border border-slate-700 px-1 py-1 text-[10px] font-bold text-white"
                   />
                 </div>
               </div>
@@ -1090,6 +1123,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 Các Mã Giftcode Đang Hoạt Động
               </div>
               {[
+                { c: 'LINHCHI2026', d: '5 Lính Chì 10★ + 10 LC 6★ + 5 Rương L1/L2/L3 + 30K KC' },
                 { c: 'BAKHITUDO', d: '15 Rương L3 + 500 Bia + 200 Dép + 50K KC' },
                 { c: 'BKTD2511', d: 'Pet U Linh Mã + Trái Ngủ (+10) + 500 Đá LH' },
                 { c: 'NGULAOTINH', d: 'Mở Khóa Bộ 5 Ngũ Lão Tinh + 100M Beli' },

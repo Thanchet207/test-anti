@@ -28,7 +28,7 @@ import {
   NAMED_TREASURES,
   PUPPET_STAR_TIERS,
 } from '../data/treasuresAndPuppets';
-import { BUILTIN_GIFTCODES } from '../engine/saveStore';
+import { BUILTIN_GIFTCODES, recalculateHeroRefund } from '../engine/saveStore';
 import {
   EQUIP_FORGE_CHAIN,
   EQUIP_SLOT_META,
@@ -181,7 +181,7 @@ export const NamiShopModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe pt-safe pb-safe">
-      <div className="w-full h-full max-w-[880px] max-h-[410px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full h-full max-w-[880px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-3 py-1.5 bg-gradient-to-r from-[#5a3216] via-[#784520] to-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -339,7 +339,7 @@ export const BagFourTabModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe pt-safe pb-safe">
-      <div className="w-full h-full max-w-[860px] max-h-[410px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full h-full max-w-[860px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-gradient-to-r from-[#5a3216] via-[#784520] to-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
           <span className="text-xs font-black text-amber-200 uppercase">
             Túi Đồ Hải Tặc • Rương L1/L2/L3, Phôi Lính Chì & Mảnh Tướng
@@ -681,7 +681,7 @@ export const BlacksmithForgeModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 px-safe">
-      <div className="w-full max-w-[760px] max-h-[390px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[760px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
             <Hammer className="w-4 h-4 text-amber-300" />
@@ -781,7 +781,7 @@ export const HeroFusionCircleModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe">
-      <div className="w-full max-w-[820px] max-h-[400px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[820px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-amber-300" />
@@ -904,11 +904,28 @@ export const BloodAltarModal: React.FC<{
       oh.stars <= 5
   );
 
-  const rebirthable = Object.values(save.ownedHeroes).filter(
-    (oh) =>
-      Boolean(heroMap[oh.heroId]) &&
-      (oh.level > 1 || oh.ascension > 0 || oh.treasureStars > 0 || (oh.soulRefineLevel ?? 0) > 0)
-  );
+  const rebirthable = Object.values(save.ownedHeroes).filter((oh) => {
+    if (!heroMap[oh.heroId]) return false;
+    const vi = oh.voidImprint;
+    const hasVoid =
+      Boolean(vi) &&
+      ((vi?.atkNode ?? 0) > 0 ||
+        (vi?.defNode ?? 0) > 0 ||
+        (vi?.powerNode ?? 0) > 0 ||
+        (vi?.windNode ?? 0) > 0 ||
+        (vi?.coreVLevel ?? 0) > 0);
+    const hasTalent =
+      Boolean(oh.talentBook) &&
+      (oh.talentBook!.page1Levels.some((v) => v > 0) || oh.talentBook!.page2Level > 0);
+    return (
+      oh.level > 1 ||
+      oh.ascension > 0 ||
+      oh.treasureStars > 0 ||
+      (oh.soulRefineLevel ?? 0) > 0 ||
+      hasVoid ||
+      hasTalent
+    );
+  });
 
   const handleQuickSelectStar = (star: number) => {
     soundEngine.playClick();
@@ -929,7 +946,7 @@ export const BloodAltarModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe">
-      <div className="w-full max-w-[840px] max-h-[405px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[840px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-red-400" />
@@ -1045,11 +1062,12 @@ export const BloodAltarModal: React.FC<{
               <div className="flex-1 pirate-scroll grid grid-cols-3 gap-2">
                 {rebirthable.length === 0 ? (
                   <div className="col-span-3 text-center py-10 text-xs font-bold text-wood-700">
-                    Chưa có tướng nào đã nâng cấp (Lv &gt; 1).
+                    Chưa có tướng nào đã nâng cấp (Lv &gt; 1 hoặc đã nâng Ấn Ký/Thiên Phú).
                   </div>
                 ) : (
                   rebirthable.map((oh) => {
                     const tpl = heroMap[oh.heroId];
+                    const refund = recalculateHeroRefund(oh);
                     return (
                       <div
                         key={oh.heroId}
@@ -1063,8 +1081,17 @@ export const BloodAltarModal: React.FC<{
                             </div>
                             <div className="text-[9px] font-bold text-amber-800">
                               Lv.{oh.level} • +{oh.ascension}
+                              {(oh.voidImprint?.coreVLevel ?? 0) > 0
+                                ? ` • V${oh.voidImprint?.coreVLevel}`
+                                : ''}
                             </div>
                           </div>
+                        </div>
+                        <div className="text-[8.5px] font-bold text-emerald-900 bg-emerald-50/90 border border-emerald-400/50 rounded-lg px-1.5 py-1 leading-tight">
+                          Hoàn: +{(refund.beli / 1000).toFixed(0)}K Beli • +{(refund.heroExp / 1000).toFixed(0)}K EXP
+                          {refund.breakStones > 0 ? ` • +${refund.breakStones} ĐP` : ''}
+                          {refund.soulRefineStones > 0 ? ` • +${refund.soulRefineStones} LH` : ''}
+                          {refund.tenStarPuppets > 0 ? ` • +${refund.tenStarPuppets} LC 10★` : ''}
                         </div>
                         <button
                           onClick={() => onRebirthHero(oh.heroId)}
@@ -1127,7 +1154,7 @@ export const LobbyEventsModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe">
-      <div className="w-full max-w-[820px] max-h-[405px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[820px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
             {mode === 'SERVER_7D' && '🎉 7 Ngày Mở Server • Nhận Thưởng & Ưu Đãi Rương L1/L2'}
@@ -1480,7 +1507,7 @@ export const MailboxModal: React.FC<{
 }> = ({ save, onClaimAllMails, onDeleteReadMails, onClaimSingleMail, onClose }) => {
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 px-safe">
-      <div className="w-full max-w-[740px] max-h-[390px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[740px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <span className="text-xs font-black text-amber-200 uppercase flex items-center gap-1.5">
             <Mail className="w-4 h-4 text-amber-300" /> Hòm Thư Hải Tặc ({save.mails.length})
@@ -1568,7 +1595,7 @@ export const QuestsAndAchievementsModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 px-safe">
-      <div className="w-full max-w-[740px] max-h-[390px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[740px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <button
@@ -1649,7 +1676,7 @@ export const WarshipsAndPetsModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 px-safe">
-      <div className="w-full max-w-[840px] max-h-[405px] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
+      <div className="w-full max-w-[840px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
         <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <button

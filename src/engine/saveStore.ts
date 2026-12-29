@@ -167,6 +167,78 @@ export function makeDefaultOwnedHero(heroId: string, level = 1, stars?: number):
   };
 }
 
+/**
+ * Computes guaranteed 100% resource refund when Rebirthing / Resetting a hero to Lv.1,
+ * taking the max of tracked `spent*` counters and exact cumulative formula costs (so starter/gifted heroes also refund 100%).
+ */
+export function recalculateHeroRefund(owned: OwnedHero): {
+  beli: number;
+  heroExp: number;
+  breakStones: number;
+  treasureStones: number;
+  hakiStones: number;
+  soulRefineStones: number;
+  tenStarPuppets: number;
+} {
+  let formulaBeli = 0;
+  let formulaExp = 0;
+  for (let lv = 1; lv < owned.level; lv++) {
+    formulaBeli += Math.floor(420 + lv * 175 + Math.pow(lv, 1.52) * 26);
+    formulaExp += Math.floor(280 + lv * 145 + Math.pow(lv, 1.48) * 22);
+  }
+
+  const ascStonesTable = [0, 50, 120, 280, 550, 1000, 1800];
+  const ascBeliTable = [0, 10000, 25000, 60000, 130000, 280000, 550000];
+  let formulaBreakStones = 0;
+  for (let a = 1; a <= Math.min(6, owned.ascension); a++) {
+    formulaBreakStones += ascStonesTable[a] ?? 0;
+    formulaBeli += ascBeliTable[a] ?? 0;
+  }
+
+  if (owned.talentBook) {
+    const p1Sum = owned.talentBook.page1Levels.reduce((acc, v) => acc + v, 0);
+    formulaBreakStones += p1Sum * 30 + owned.talentBook.page2Level * 50;
+  }
+
+  let formulaTreasureStones = 0;
+  for (let t = 0; t < owned.treasureStars; t++) {
+    formulaBeli += 15000 + t * 18000;
+    formulaTreasureStones += 20 + t * 15;
+  }
+
+  const soulStonesTable = [25, 50, 80, 120, 180];
+  const soulBeliTable = [30000, 60000, 100000, 150000, 220000];
+  let formulaSoulStones = 0;
+  for (let s = 0; s < Math.min(5, owned.soulRefineLevel ?? 0); s++) {
+    formulaSoulStones += soulStonesTable[s] ?? 0;
+    formulaBeli += soulBeliTable[s] ?? 0;
+  }
+
+  let tenStarPuppets = 0;
+  if (owned.voidImprint) {
+    const vi = owned.voidImprint;
+    for (let i = 0; i < vi.atkNode; i++) formulaSoulStones += 10 + Math.floor(i * 3.5);
+    for (let i = 0; i < vi.defNode; i++) formulaSoulStones += 10 + Math.floor(i * 3.5);
+    for (let i = 0; i < vi.powerNode; i++) formulaSoulStones += 25 + i * 12;
+    for (let i = 0; i < vi.windNode; i++) formulaSoulStones += 25 + i * 12;
+    const vCoreStones = [0, 80, 140, 220, 320];
+    for (let c = 1; c <= Math.min(4, vi.coreVLevel); c++) {
+      formulaSoulStones += vCoreStones[c] ?? 0;
+      tenStarPuppets += 1;
+    }
+  }
+
+  return {
+    beli: Math.max(owned.spentBeli ?? 0, formulaBeli),
+    heroExp: Math.max(owned.spentExp ?? 0, formulaExp),
+    breakStones: Math.max(owned.spentStones ?? 0, formulaBreakStones),
+    treasureStones: Math.max(owned.spentTreasureStones ?? 0, formulaTreasureStones),
+    hakiStones: Math.max(owned.spentHakiStones ?? 0, owned.haki?.unlocked ? 20 : 0),
+    soulRefineStones: Math.max(owned.spentSoulRefineStones ?? 0, formulaSoulStones),
+    tenStarPuppets,
+  };
+}
+
 export function generateDispatchBountyQuests(): DispatchBountyQuest[] {
   const pool: Omit<DispatchBountyQuest, 'id' | 'completed'>[] = [
     { title: 'Tuần Tra Vịnh Làng Cối Xay Gió', stars: 1, rewardDiamonds: 35 },
