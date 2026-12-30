@@ -128,6 +128,58 @@ export const BUILTIN_GIFTCODES: GiftcodeDefinition[] = [
       wheelCoins: 20,
     },
   },
+  {
+    code: 'HUYENTHOAIHAITAC',
+    description: 'Code Chính Thức Huyền Thoại Hải Tặc (Pet Cá Sấu Chuối, 50 Bia, 50 Dép, 25.000 KC)',
+    rewards: {
+      unlockPetId: 'ca_sau_chuoi',
+      beerMugs: 50,
+      luffySandals: 50,
+      diamonds: 25_000,
+      grantPuppet6Star: 4,
+    },
+  },
+  {
+    code: 'HAITACDAICHIEN',
+    description: 'Code Hải Tặc Đại Chiến (Pet Thanh Long SP, 3 Rương L3, 30.000 KC)',
+    rewards: {
+      unlockPetId: 'blue_dragon',
+      l3Chests: 3,
+      l2Chests: 2,
+      diamonds: 30_000,
+      soulRefineStones: 250,
+    },
+  },
+  {
+    code: 'HTDC999',
+    description: 'Gói Tri Ân Thuyền Trưởng (9.999 KC, 30 Thùng Bia, 20 Xu Vòng Quay)',
+    rewards: {
+      diamonds: 9_999,
+      beerMugs: 30,
+      wheelCoins: 20,
+      treasureStones: 120,
+    },
+  },
+  {
+    code: 'LIKEPAGE999K',
+    description: 'Mốc Fanpage 999K Thuyền Trưởng (Lính Chì 10★, 15.000 KC, 1.000.000 Beli)',
+    rewards: {
+      grantPuppet10Star: 1,
+      diamonds: 15_000,
+      beli: 1_000_000,
+      shipStones: 180,
+    },
+  },
+  {
+    code: 'TANHTDC888',
+    description: 'Gói Khởi Hành Tân Thế Giới (8.888 KC, 25 Dép Luffy, 100 Mảnh Vạn Năng)',
+    rewards: {
+      diamonds: 8_888,
+      luffySandals: 25,
+      universalShards: 100,
+      breakStones: 350,
+    },
+  },
 ];
 
 export function makeDefaultOwnedHero(heroId: string, level = 1, stars?: number): OwnedHero {
@@ -473,6 +525,8 @@ export function createInitialSaveState(): GameSaveState {
     pets: {
       unlockedLevels: {
         u_linh_ma: 0,
+        blue_dragon: 0,
+        ca_sau_chuoi: 0,
         laboon_chien_giap: 0,
         hoa_dieu_south_bird: 1,
       },
@@ -480,12 +534,12 @@ export function createInitialSaveState(): GameSaveState {
     },
     balancedPvp: {
       selectedTeam: [
+        'rocks_d_xebec',
         'emeth_joyboy',
         'loki_elbaf',
         'imu_sama',
         'dragon_revo',
-        'garp_koby',
-        'nusjuro_bakotsu',
+        'whitebeard_prime',
       ],
       wins: 0,
     },
@@ -500,6 +554,13 @@ export function createInitialSaveState(): GameSaveState {
       claimedMonthlyDays: [],
       cakeWishSelectedReward: 'PUPPET_6',
       cakeWishClaimedDate: '',
+      dicePosition: 0,
+      diceLaps: 0,
+      diceFreeDate: '',
+      opExploreSteps: 0,
+      bigMomCandies: 15,
+      lobbyTheme: 'SUNNY_BEACH',
+      welcomeCaptainClaimed: false,
     },
     mails: createInitialMails(),
     dispatchQuests: generateDispatchBountyQuests(),
@@ -517,9 +578,13 @@ export function createInitialSaveState(): GameSaveState {
       unlockedLevels: {
         going_merry: 1,
         thousand_sunny: 1,
+        polar_tang: 0,
         moby_dick: 0,
+        ark_maxim: 0,
         red_force: 0,
         oro_jackson: 0,
+        perfume_yuda: 0,
+        germa_66: 0,
       },
       activeShipId: 'thousand_sunny',
     },

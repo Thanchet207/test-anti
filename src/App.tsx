@@ -36,6 +36,7 @@ import {
   getPuppetKey,
   makeDefaultTalentBook,
   makeDefaultVoidImprint,
+  NAMED_TREASURES,
   PUPPET_STAR_TIERS,
 } from './data/treasuresAndPuppets';
 import { buildAllyBattleUnits } from './engine/battleEngine';
@@ -1797,20 +1798,29 @@ export const App: React.FC = () => {
     setSave((prev) => ({
       ...prev,
       unlockedSkins: HERO_SKINS.map((s) => s.id),
-      ownedTreasures: [
-        'mu_mihawk',
-        'nhan_hoa_robin',
-        'chan_lua_sanji',
-        'ao_choang_rau_trang',
-        'vanh_dai_nika',
-        'la_ban_laugh_tale',
-      ],
+      ownedTreasures: NAMED_TREASURES.map((t) => t.id),
       pets: {
         activePetId: 'u_linh_ma',
         unlockedLevels: {
           u_linh_ma: 20,
+          blue_dragon: 20,
+          ca_sau_chuoi: 20,
           laboon_chien_giap: 20,
           hoa_dieu_south_bird: 20,
+        },
+      },
+      ships: {
+        ...prev.ships,
+        unlockedLevels: {
+          going_merry: 20,
+          thousand_sunny: 20,
+          polar_tang: 20,
+          moby_dick: 20,
+          ark_maxim: 20,
+          red_force: 20,
+          oro_jackson: 20,
+          perfume_yuda: 20,
+          germa_66: 20,
         },
       },
       devilFruits: [
@@ -1838,15 +1848,15 @@ export const App: React.FC = () => {
   const activePetLv = activePetId ? save.pets.unlockedLevels[activePetId] ?? 1 : 1;
 
   return (
-    <div className="relative w-[100dvw] h-[100dvh] bg-[#2e180b] overflow-hidden select-none">
-      <h1 className="sr-only">
+    <div className="relative isolate w-[100dvw] h-[100dvh] bg-[#2e180b] overflow-hidden select-none">
+      <h1 className="sr-only pointer-events-none">
         Huyền Thoại Hải Tặc - Phôi Chibi 3D &amp; Giao Diện Màn Hình Ngang 16:9 Chuẩn Bản Gốc
       </h1>
 
       {/* TOAST BANNER */}
       {toast && (
         <div className="pointer-events-none fixed top-2 inset-x-4 z-[60] flex justify-center">
-          <div className="px-4 py-1.5 rounded-full htht-wood-frame text-amber-200 text-xs font-black shadow-2xl text-center">
+          <div className="pointer-events-none px-4 py-1.5 rounded-full htht-wood-frame text-amber-200 text-xs font-black shadow-2xl text-center">
             {toast}
           </div>
         </div>
@@ -2089,6 +2099,45 @@ export const App: React.FC = () => {
           onQuickAddCurrency={(kind) => {
             if (kind === 'BELI') handleQuickAfk();
             else notify('Mở mục Sự Kiện ➔ Giftcode nhập mã BAKHITUDO & LINHCHI2026 nhận 80.000 KC!');
+          }}
+          onToggleLobbyTheme={() => {
+            const nextTheme =
+              save.lobbyEvents.lobbyTheme === 'ONIGASHIMA_MOD' ? 'SUNNY_BEACH' : 'ONIGASHIMA_MOD';
+            setSave((prev) => ({
+              ...prev,
+              lobbyEvents: {
+                ...prev.lobbyEvents,
+                lobbyTheme: nextTheme,
+              },
+            }));
+            notify(
+              nextTheme === 'ONIGASHIMA_MOD'
+                ? '🌙 Đã bật giao diện Mod: Boong Tàu Đêm Đảo Quỷ Onigashima!'
+                : '☀️ Đã chuyển về giao diện Sảnh Chính: Bãi Biển Thousand Sunny!'
+            );
+          }}
+          onClaimWelcomeGift={() => {
+            if (save.lobbyEvents.welcomeCaptainClaimed) return;
+            soundEngine.playGachaOpen('SP');
+            setSave((prev) => {
+              if (prev.lobbyEvents.welcomeCaptainClaimed) return prev;
+              const next = applyGiftRewardBundle(prev, {
+                beli: 100_000_000,
+                diamonds: 20_000,
+                heroExp: 50_000_000,
+                breakStones: 50_000,
+                beerMugs: 50,
+                l3Chests: 3,
+              });
+              return {
+                ...next,
+                lobbyEvents: {
+                  ...next.lobbyEvents,
+                  welcomeCaptainClaimed: true,
+                },
+              };
+            });
+            notify('🎁 Đã nhận Quà Chào Mừng Thuyền Trưởng: +100M Beli, +20.000 KC, +3 Rương L3!');
           }}
         />
       )}

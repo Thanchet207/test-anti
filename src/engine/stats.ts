@@ -371,6 +371,8 @@ export function computeHeroStats(
         dodgeChargesPerRound += sk.passiveStats.dodgeChargesPerRound ?? 0;
         reviveSelfOncePct = Math.max(reviveSelfOncePct, sk.passiveStats.reviveSelfOncePct ?? 0);
         stealAtkOnDeathPct += sk.passiveStats.stealAtkOnDeathPct ?? 0;
+        extraIgnoreDefPct += sk.passiveStats.ignoreDefPct ?? 0;
+        ultDmgBonusPct += sk.passiveStats.ultDmgBonusPct ?? 0;
         if (sk.passiveStats.protectLowestAlly) protectLowestAlly = true;
       }
     }
@@ -466,6 +468,9 @@ export function computeHeroStats(
     hpPct += nt.hpPct;
     crit += nt.critBonus;
     spd += nt.spdBonus;
+    if (nt.startRageBonus) startRage += nt.startRageBonus;
+    if (nt.dmgRedBonus) dmgRedPct += nt.dmgRedBonus;
+    if (nt.ignoreDefBonus) extraIgnoreDefPct += nt.ignoreDefBonus;
   }
 
   // Haki Stone Slot

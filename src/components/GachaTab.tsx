@@ -160,7 +160,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
                         : 'bg-amber-100 text-wood-800 border border-amber-400'
                     }`}
                   >
-                    <FactionIcon faction={fac} size={12} />
+                    <FactionIcon faction={fac} size={13} selected={selectedFaction === fac} />
                     <span>{FACTION_META[fac].short}</span>
                   </button>
                 ))}
@@ -175,19 +175,29 @@ export const GachaTab: React.FC<GachaTabProps> = ({
                 {results.map((item, idx) => {
                   const tpl = heroMap[item.heroId];
                   if (!tpl) return null;
+                  const isRainbow =
+                    tpl.rarity === 'SP' || tpl.rarity === 'UR' || tpl.epithet.includes('[S???]');
                   return (
                     <div
                       key={`${item.heroId}_${idx}`}
-                      className="rounded-xl bg-amber-50 border-2 border-amber-500 p-1.5 flex flex-col items-center text-center shadow"
+                      className={`rounded-xl shadow ${
+                        isRainbow ? 'htht-rainbow-frame p-[2px]' : ''
+                      }`}
                     >
-                      <PirateAvatar heroId={item.heroId} size={46} />
-                      <div className="text-[9px] font-black text-wood-900 truncate w-full mt-0.5">
-                        {tpl.name}
+                      <div
+                        className={`w-full h-full rounded-[10px] bg-amber-50 p-1.5 flex flex-col items-center text-center ${
+                          isRainbow ? '' : 'border-2 border-amber-500'
+                        }`}
+                      >
+                        <PirateAvatar heroId={item.heroId} size={46} />
+                        <div className="text-[9px] font-black text-wood-900 truncate w-full mt-0.5">
+                          {tpl.name}
+                        </div>
+                        <StarDisplay stars={tpl.initialStars ?? 5} compact />
+                        <span className="text-[8px] font-bold text-emerald-800 mt-0.5">
+                          {item.isNew ? 'Tướng Mới!' : `+${item.shardsConverted} Mảnh`}
+                        </span>
                       </div>
-                      <StarDisplay stars={tpl.initialStars ?? 5} compact />
-                      <span className="text-[8px] font-bold text-emerald-800 mt-0.5">
-                        {item.isNew ? 'Tướng Mới!' : `+${item.shardsConverted} Mảnh`}
-                      </span>
                     </div>
                   );
                 })}

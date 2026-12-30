@@ -45,3 +45,10 @@ android/.idea/
 *.njsproj
 *.sln
 *.sw?
+
+# Temporary UI reference screenshots & APK inspection workspace (do not commit or bundle)
+docs/ui-references/
+apk_inspect/
+*.xapk
+*.obb
+

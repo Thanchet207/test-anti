@@ -29,6 +29,17 @@ body,
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
+button,
+[role='button'] {
+  cursor: pointer;
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+
+button svg {
+  pointer-events: none;
+}
+
 .pt-safe {
   padding-top: max(0.25rem, var(--sat));
 }
@@ -190,4 +201,175 @@ body,
 
 .animate-wave {
   animation: waveDrift 4.8s ease-in-out infinite;
+}
+
+/* ==================== MOD BÁ KHÍ TỰ DO & REMAKE TÂN HTĐC STYLES ==================== */
+@keyframes rainbowBorderShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.htht-rainbow-frame {
+  background: linear-gradient(
+    125deg,
+    #ff3b5c 0%,
+    #ffb800 20%,
+    #39ff88 40%,
+    #00d4ff 60%,
+    #a855f7 80%,
+    #ff3b5c 100%
+  );
+  background-size: 260% 260%;
+  animation: rainbowBorderShift 3.6s linear infinite;
+  box-shadow:
+    0 0 14px rgba(251, 191, 36, 0.55),
+    0 0 24px rgba(168, 85, 247, 0.4);
+}
+
+@keyframes pedestalPulse {
+  0%, 100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateX(-50%) scale(1.08);
+    opacity: 1;
+  }
+}
+
+.htht-sp-pedestal {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 56px;
+  height: 16px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(253, 224, 71, 0.85) 0%,
+    rgba(244, 63, 94, 0.55) 52%,
+    rgba(168, 85, 247, 0) 100%
+  );
+  border: 1px solid rgba(254, 240, 138, 0.75);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.75);
+  animation: pedestalPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes hakiShockwave {
+  0% {
+    transform: translateX(-50%) scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(-50%) scale(1.35);
+    opacity: 0;
+  }
+}
+
+.haki-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 54px;
+  height: 15px;
+  border-radius: 9999px;
+  pointer-events: none;
+  border: 1.5px solid rgba(244, 63, 94, 0.9);
+  box-shadow:
+    0 0 10px rgba(225, 29, 72, 0.85),
+    inset 0 0 6px rgba(255, 255, 255, 0.65);
+  animation: hakiShockwave 1.9s ease-out infinite;
+}
+
+.onigashima-sky {
+  background: linear-gradient(
+    180deg,
+    #0d051a 0%,
+    #250c36 38%,
+    #4c1036 68%,
+    #1b0b22 100%
+  );
+  pointer-events: none;
+}
+
+.onigashima-deck {
+  background:
+    linear-gradient(180deg, rgba(28, 13, 24, 0.35) 0%, rgba(15, 7, 14, 0.82) 100%),
+    repeating-linear-gradient(
+      90deg,
+      #3b1f12 0px,
+      #3b1f12 34px,
+      #241109 34px,
+      #241109 37px
+    );
+  border-top: 2px solid #991b1b;
+  box-shadow: inset 0 6px 18px rgba(239, 68, 68, 0.25);
+  pointer-events: none;
+}
+
+@keyframes emberFloat {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-95px) translateX(14px) scale(0.35);
+    opacity: 0;
+  }
+}
+
+.animate-ember {
+  animation: emberFloat 3.4s ease-out infinite;
+  pointer-events: none;
+}
+
+/* ==================== CHUẨN UI THTDC APK (HOME2SCENE / LA BÀN Q8 / RỒNG VÀNG) ==================== */
+
+/* Nút điều hướng 3D Home2Scene đáy sảnh (gỗ sẫm vát cạnh + đinh tán vàng đồng) */
+.htht-home2-nav-btn {
+  background: linear-gradient(180deg, #8b5127 0%, #5c3214 48%, #391d0b 100%);
+  border: 2px solid #f0be59;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 243, 188, 0.55),
+    inset 0 -2px 0 rgba(20, 9, 3, 0.8),
+    0 3px 0 #261205,
+    0 6px 12px rgba(0, 0, 0, 0.55);
+}
+
+/* Vòng lửa hoàng kim bao quanh Ngọc Hệ đang được chọn (03_htht_faction_orb fire ring) */
+@keyframes factionFirePulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px #fde047,
+      0 0 8px 2px rgba(249, 115, 22, 0.9),
+      0 0 14px 4px rgba(250, 204, 21, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2.5px #fffbeb,
+      0 0 11px 3px rgba(239, 68, 68, 0.95),
+      0 0 18px 5px rgba(250, 204, 21, 0.85);
+  }
+}
+
+.htht-faction-fire-ring {
+  animation: factionFirePulse 1.6s ease-in-out infinite;
+}
+
+/* Bàn Xoay Rồng Vàng Thức Tỉnh / Luyện Tướng (apk_ui_06_fusing_starup) */
+.htht-golden-dragon-altar {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.28) 0%, rgba(120, 53, 15, 0.55) 58%, rgba(36, 17, 7, 0.95) 100%);
+  border: 2px solid #f59e0b;
+  box-shadow:
+    inset 0 0 22px rgba(251, 191, 36, 0.32),
+    0 4px 14px rgba(0, 0, 0, 0.45);
 }

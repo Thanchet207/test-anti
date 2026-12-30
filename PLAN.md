@@ -25,7 +25,7 @@
 
 - [x] **3.1. Kiểm tra biên dịch & đồng bộ Android:** Chạy `npx tsc --noEmit`, `npm run build` (đảm bảo `0` lỗi) và `npx cap sync android`.
 - [x] **3.2. Kiểm tra bảo mật & Workflow APK:** Rà soát `.gitignore`, `.github/workflows/build-apk.yml` (`sensorLandscape`, Java/Android SDK, `softprops/action-gh-release@v2`) và quét đảm bảo không lộ token trong repo.
-- [ ] **3.3. Push GitHub & Xuất bản APK Release:** Dùng `GH_TOKEN` tạm thời trong phiên shell đẩy lên nhánh `main` của `Thanchet207/test-anti`, theo dõi GitHub Actions build thành công (`success`), xóa biến `GH_TOKEN` và báo mã commit + link tải `.apk` trực tiếp.
+- [x] **3.3. Push GitHub & Xuất bản APK Release:** Đẩy commit `a209341` lên nhánh `main` của `Thanchet207/test-anti` (đã `unset GH_TOKEN`), GitHub Actions Run `#8` thành công (`success`) và xuất bản `HuyenThoaiHaiTac-build-8.apk`.
 
 ---
 
@@ -33,7 +33,7 @@
 - Hiện tại: Không có.
 
 ## HANDOFF
-- File đã tạo/sửa (GĐ2): `src/components/HeroesTab.tsx`, `src/components/LobbyModals.tsx`, `src/components/AdminModal.tsx`, `src/components/FormationModal.tsx`, `src/components/ChibiMannequinHero.tsx`, `src/App.tsx`, `src/assets/chibi-mannequin-ref.png`.
-- Hàm/tính năng UI vừa nối: `computeScaledSkillPreview` & `getVoidImprintNodeCost`/`getVoidImprintCoreCost` (`HeroesTab.tsx` + `App.tsx`); `recalculateHeroRefund` kèm hoàn Lính Chì 10★ (`LobbyModals.tsx` + `App.tsx`); `validateModularSkillConfig` & `syncGlobalAdminPoolSafely`/`fetchGlobalAdminPoolSafely` (`AdminModal.tsx` + `App.tsx`).
-- Sửa lỗi QA 844x390: Khắc phục lỗi HTTP 403 ảnh phôi Chibi bằng ES import `src/assets/chibi-mannequin-ref.png`, khóa chiều cao modal `max-h-[calc(100dvh-16px)]`, thêm `LINHCHI2026` vào bảng Admin Giftcode; xác minh `0` lỗi TS và `0` lỗi Console.
-- Lưu ý GĐ3: Không sửa ngược code GĐ1/GĐ2; chỉ chạy `npx tsc --noEmit`, `npm run build`, `npx cap sync android`, kiểm tra `.github/workflows/build-apk.yml` & `.gitignore`, rồi push `main` lên `Thanchet207/test-anti` (dùng `GH_TOKEN` tạm thời, `unset GH_TOKEN` sau khi xong) và xác nhận Release APK xanh.
+- File đã cập nhật (GĐ3): `.github/workflows/build-apk.yml` (cập nhật release notes v4.0), `PLAN.md`, đồng bộ `android/` qua `npx cap sync android`.
+- Kết quả build & bảo mật: `npx tsc --noEmit` (`0` lỗi), `npm run build` (`0` lỗi), `sensorLandscape` khớp `AndroidManifest.xml`, `0` token trong repo và `.git/config`.
+- Commit & Release: `a209341044a33453d1500bda2c206550250cc9bd` • GitHub Actions Run `#8` (`success`) • `build-8` (`HuyenThoaiHaiTac-build-8.apk`, ~4.39 MB).
+- Trạng thái toàn dự án: Đã hoàn thành trọn vẹn cả 3 Giai đoạn trong `PLAN.md`. Sẵn sàng nhận yêu cầu cập nhật mới tiếp theo.

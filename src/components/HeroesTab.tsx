@@ -43,6 +43,8 @@ import {
 import {
   computeScaledSkillPreview,
   E_TALENT_TREE,
+  getHeroBasicAttackSkill,
+  getHeroUltimateSkill,
   VFX_PRESET_META,
 } from '../engine/skillBuilder';
 import {
@@ -64,11 +66,13 @@ import type {
   EquipSlot,
   FactionType,
   GameSaveState,
+  ModularSkillConfig,
   NamedTreasureId,
   PetId,
   TalentBookBranch,
 } from '../types/game';
 import {
+  ClassIcon,
   FactionIcon,
   PetAvatarSvg,
   PirateAvatar,
@@ -152,16 +156,29 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
   const [sortBy, setSortBy] = useState<'POWER' | 'LEVEL' | 'STARS'>('POWER');
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(initialInspectHeroId ?? null);
   const [detailTab, setDetailTab] = useState<HeroDetailRightTab>('INFO');
-  const [selectedSkillIdx, setSelectedSkillIdx] = useState<number>(1);
+  const [selectedSkillIdx, setSelectedSkillIdx] = useState<number>(0);
   const [showTalentBook, setShowTalentBook] = useState(false);
   const [showPetQuickModal, setShowPetQuickModal] = useState(false);
   const [showMaterialPicker, setShowMaterialPicker] = useState(false);
   const [usePuppetForAwaken, setUsePuppetForAwaken] = useState(true);
   const [showFruitPicker, setShowFruitPicker] = useState(false);
 
+  const getSkillBadgeLabels = (skills: ModularSkillConfig[], idx: number) => {
+    const sk = skills[idx];
+    if (!sk) return { full: 'Kỹ Năng', short: 'KN' };
+    if (sk.category === 'ULTIMATE') return { full: 'Tuyệt Kỹ Nộ', short: 'Nộ' };
+    if (sk.category === 'NORMAL') return { full: 'Đánh Thường', short: 'Đánh' };
+    let passiveNum = 0;
+    for (let i = 0; i <= idx; i++) {
+      if (skills[i]?.category === 'PASSIVE') passiveNum += 1;
+    }
+    return { full: `Nội Tại ${passiveNum}`, short: `NT ${passiveNum}` };
+  };
+
   useEffect(() => {
     if (initialInspectHeroId) {
       setSelectedHeroId(initialInspectHeroId);
+      setSelectedSkillIdx(0);
       setDetailTab('INFO');
       onClearInitialInspect?.();
     }
@@ -198,6 +215,9 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
   // ==================== HERO DETAIL SCREEN (PARCHMENT 2-HALF + 5 VERTICAL RIGHT TABS) ====================
   const renderHeroDetailModal = () => {
     if (!selectedTpl) return null;
+    const isSecretMod = selectedTpl.epithet.includes('[S???]');
+    const heroUltSkill = getHeroUltimateSkill(selectedTpl);
+    const heroBasicSkill = getHeroBasicAttackSkill(selectedTpl);
 
     // Read-only Codex Preview if not yet owned
     if (!selectedOwned) {
@@ -206,7 +226,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
           <div className="w-full h-full max-w-[850px] max-h-[calc(100dvh-16px)] rounded-2xl htht-wood-frame flex flex-col overflow-hidden">
             <div className="px-3 py-1.5 bg-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <RarityBadge rarity={selectedTpl.rarity} />
+                <RarityBadge rarity={selectedTpl.rarity} isSecretMod={isSecretMod} />
                 <span className="text-xs font-black text-amber-200">{selectedTpl.name}</span>
                 <span className="text-[10px] text-amber-100/80">• {selectedTpl.epithet}</span>
               </div>
@@ -224,6 +244,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                   <FactionIcon faction={selectedTpl.faction} size={16} />
                   <span>Hệ {FACTION_META[selectedTpl.faction].name}</span>
                   <span>•</span>
+                  <ClassIcon heroClass={selectedTpl.heroClass} size={15} />
                   <span>{CLASS_META[selectedTpl.heroClass].name}</span>
                 </div>
                 <PirateSprite2D heroId={selectedTpl.id} width={88} height={116} />
@@ -248,14 +269,22 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                   <div>Tốc: <span className="text-amber-800">{selectedTpl.baseStats.spd}</span></div>
                   <div>Bạo: <span className="text-purple-800">{selectedTpl.baseStats.crit}%</span></div>
                 </div>
-                {selectedTpl.skills.map((sk, idx) => (
-                  <div key={sk.id} className="rounded-xl htht-parchment-card p-2">
-                    <div className="text-[11px] font-black text-wood-900">
-                      [{idx === 0 ? 'Đánh Thường' : idx === 1 ? 'Tuyệt Kỹ Nộ 100' : `Bị Động ${idx - 1}`}] {sk.name}
+                {selectedTpl.skills.map((sk, idx) => {
+                  const lbl = getSkillBadgeLabels(selectedTpl.skills, idx);
+                  return (
+                    <div key={sk.id} className="rounded-xl htht-parchment-card p-2">
+                      <div className="text-[11px] font-black text-wood-900">
+                        [{lbl.full}] {sk.name}
+                      </div>
+                      <div className="text-[10px] text-wood-700 mt-0.5">{sk.description}</div>
+                      {sk.voidUpgradeDesc && (
+                        <div className="mt-1 px-1.5 py-0.5 rounded bg-fuchsia-950/10 border border-fuchsia-500/40 text-[9px] font-bold text-fuchsia-900">
+                          ✦ {sk.voidUpgradeDesc}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-[10px] text-wood-700 mt-0.5">{sk.description}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -298,14 +327,14 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
     const tb = selectedOwned.talentBook ?? makeDefaultTalentBook();
     const eTier = Math.max(0, selectedOwned.stars - 10);
     const slots: EquipSlot[] = ['WEAPON', 'CLOAK', 'BOOTS', 'RING'];
-    const inspectedSkill = selectedTpl.skills[selectedSkillIdx] ?? selectedTpl.skills[1];
+    const inspectedSkill = selectedTpl.skills[selectedSkillIdx] ?? heroUltSkill;
     const inspectedPreview = computeScaledSkillPreview(
       inspectedSkill,
       selectedOwned.soulRefineLevel ?? 0,
       vi.coreVLevel
     );
     const ultimatePreview = computeScaledSkillPreview(
-      selectedTpl.skills[1],
+      heroUltSkill,
       selectedOwned.soulRefineLevel ?? 0,
       vi.coreVLevel
     );
@@ -317,7 +346,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
           {/* Header */}
           <div className="px-3 py-1 bg-gradient-to-r from-[#5a3216] via-[#784520] to-[#5a3216] border-b-2 border-[#d9a441] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <RarityBadge rarity={selectedTpl.rarity} />
+              <RarityBadge rarity={selectedTpl.rarity} isSecretMod={isSecretMod} />
               <span className="text-xs font-black text-amber-200 truncate">{selectedTpl.name}</span>
               <StarDisplay stars={selectedOwned.stars} compact />
               {vi.coreVLevel > 0 && (
@@ -415,6 +444,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
 
                 <div className="px-2 py-0.5 rounded-lg bg-amber-900/15 border border-amber-700/35 flex items-center gap-1 text-[10px] font-black text-wood-900">
                   <FactionIcon faction={selectedTpl.faction} size={13} />
+                  <ClassIcon heroClass={selectedTpl.heroClass} size={13} />
                   <span>{CLASS_META[selectedTpl.heroClass].name}</span>
                 </div>
               </div>
@@ -529,15 +559,19 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                     </div>
                   </div>
 
-                  {/* 4 Ô Kỹ Năng Tròn Ở Đáy */}
+                  {/* Các Ô Kỹ Năng Tròn Ở Đáy (1 Tuyệt Kỹ Nộ + 3 Nội Tại Chuẩn Bản Gốc) */}
                   <div className="rounded-xl htht-parchment-card p-2 space-y-1.5">
                     <div className="flex items-center justify-around">
                       {selectedTpl.skills.map((sk, idx) => {
-                        const isSel = selectedSkillIdx === idx;
+                        const effectiveIdx =
+                          selectedSkillIdx < selectedTpl.skills.length ? selectedSkillIdx : 0;
+                        const isSel = effectiveIdx === idx;
                         const unlocked = selectedOwned.ascension >= (sk.unlockAscension ?? 0);
+                        const lbl = getSkillBadgeLabels(selectedTpl.skills, idx);
                         return (
                           <button
                             key={sk.id}
+                            type="button"
                             onClick={() => setSelectedSkillIdx(idx)}
                             className={`relative w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition ${
                               isSel
@@ -553,7 +587,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                                 isSel ? 'text-red-950' : 'text-amber-100'
                               }`}
                             >
-                              {idx === 0 ? 'Đánh' : idx === 1 ? 'Nộ' : `BĐ ${idx - 1}`}
+                              {lbl.short}
                             </span>
                             {vi.coreVLevel >= idx + 1 && (
                               <span className="absolute -top-1 -right-1 px-1 rounded-full bg-fuchsia-600 text-white text-[7px] font-black">
@@ -567,9 +601,16 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
 
                     <div className="rounded-lg bg-amber-50/90 border border-amber-500/60 p-1.5 text-[10px]">
                       <div className="font-black text-red-900 flex items-center justify-between gap-1">
-                        <span className="truncate">{inspectedSkill.name}</span>
+                        <span className="truncate">
+                          [{getSkillBadgeLabels(selectedTpl.skills, selectedSkillIdx < selectedTpl.skills.length ? selectedSkillIdx : 0).full}]{' '}
+                          {inspectedSkill.name}
+                        </span>
                         <span className="text-[9px] text-amber-800 shrink-0">
-                          {VFX_PRESET_META[inspectedSkill.vfx].label}
+                          {inspectedSkill.category === 'PASSIVE'
+                            ? inspectedSkill.unlockAscension
+                              ? `Phẩm ${inspectedSkill.unlockAscension}`
+                              : 'Bị động'
+                            : VFX_PRESET_META[inspectedSkill.vfx].label}
                         </span>
                       </div>
                       {inspectedSkill.category !== 'PASSIVE' &&
@@ -581,6 +622,9 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                                 ? ` ➔ ${inspectedPreview.scaledPowerPct}%`
                                 : ''}
                             </span>
+                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-950 border border-amber-400">
+                              Đánh thường: {heroBasicSkill.name} ({heroBasicSkill.powerPct}%)
+                            </span>
                             {inspectedPreview.summaryTag && (
                               <span className="px-1.5 py-0.2 rounded bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-300">
                                 LH Cấp {inspectedPreview.effectiveSoulLevel}: {inspectedPreview.summaryTag}
@@ -588,9 +632,19 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                             )}
                           </div>
                         )}
+                      {inspectedSkill.basicAttack && (
+                        <div className="mt-0.5 text-[9px] font-black text-amber-900">
+                          ⚔ Đánh thường 【{inspectedSkill.basicAttack.name ?? heroBasicSkill.name}】: {inspectedSkill.basicAttack.powerPct ?? heroBasicSkill.powerPct}% Công
+                        </div>
+                      )}
                       <div className="text-wood-800 leading-snug mt-0.5">
                         {inspectedSkill.description}
                       </div>
+                      {inspectedSkill.voidUpgradeDesc && (
+                        <div className="mt-1 px-1.5 py-0.5 rounded bg-fuchsia-950/10 border border-fuchsia-500/40 text-[9px] font-bold text-fuchsia-900 leading-snug">
+                          ✦ {inspectedSkill.voidUpgradeDesc}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -836,12 +890,13 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                   </div>
 
                   {selectedOwned.stars < 15 ? (
-                    <div className="rounded-xl htht-parchment-card p-2.5 space-y-2">
-                      <div className="text-[10px] font-black text-wood-800">
-                        Ô Nguyên Liệu Thức Tỉnh (Bấm vào ô để chọn Phôi Lính Chì hoặc Mảnh Tướng):
+                    <div className="rounded-xl htht-golden-dragon-altar p-2.5 space-y-2 text-amber-100 relative overflow-hidden">
+                      <div className="text-[10px] font-black text-amber-200 flex items-center justify-between">
+                        <span>🐉 Bàn Rồng Vàng Thức Tỉnh (Chọn Phôi Lính Chì hoặc Mảnh Tướng):</span>
+                        <span className="text-[9px] text-amber-300/90">Chuẩn THTDC</span>
                       </div>
 
-                      <div className="flex items-center justify-center gap-3">
+                      <div className="flex items-center justify-center gap-3 py-1">
                         {/* Slot 1: Phôi Hình Nhân Lính Chì */}
                         <div onClick={() => setShowMaterialPicker(true)} className="cursor-pointer">
                           <ToySoldierPuppetCard
@@ -853,15 +908,15 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                           />
                         </div>
 
-                        <span className="text-xs font-black text-wood-600">HOẶC</span>
+                        <span className="text-xs font-black text-amber-300">HOẶC</span>
 
                         {/* Slot 2: Mảnh Tướng */}
                         <button
                           onClick={() => setUsePuppetForAwaken(false)}
                           className={`rounded-xl p-2 flex flex-col items-center border transition ${
                             !usePuppetForAwaken
-                              ? 'bg-amber-100 border-2 border-amber-700 shadow'
-                              : 'htht-parchment-card'
+                              ? 'bg-amber-100 border-2 border-amber-400 shadow-lg scale-105'
+                              : 'htht-parchment-card opacity-90'
                           }`}
                         >
                           <PirateAvatar heroId={selectedOwned.heroId} size={48} />
@@ -1025,7 +1080,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                     )}
                     <div className="pt-1 border-t border-amber-700/20 text-[9px] font-black text-purple-900 flex items-center justify-between gap-1">
                       <span className="truncate">
-                        ⚡ Tuyệt Kỹ 【{selectedTpl.skills[1].name}】: {selectedTpl.skills[1].powerPct}% ➔{' '}
+                        ⚡ Tuyệt Kỹ 【{heroUltSkill.name}】: {heroUltSkill.powerPct}% ➔{' '}
                         {ultimatePreview.scaledPowerPct}%
                       </span>
                       {ultimatePreview.summaryTag && (
@@ -1482,7 +1537,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
               }`}
             >
               {f.id !== 'ALL' ? (
-                <FactionIcon faction={f.id} size={14} />
+                <FactionIcon faction={f.id} size={15} selected={factionFilter === f.id} />
               ) : (
                 <Sparkles className="w-3.5 h-3.5 text-amber-700" />
               )}
@@ -1498,32 +1553,40 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
               {ownedList.map((oh) => {
                 const tpl = heroMap[oh.heroId];
                 const inFormation = save.formation.includes(oh.heroId);
+                const isRainbowCard =
+                  tpl.rarity === 'SP' || tpl.rarity === 'UR' || tpl.epithet.includes('[S???]');
                 return (
                   <button
                     key={oh.heroId}
+                    type="button"
                     onClick={() => {
                       soundEngine.playClick();
                       setSelectedHeroId(oh.heroId);
+                      setSelectedSkillIdx(0);
                       setDetailTab('INFO');
                     }}
-                    className="relative rounded-xl htht-parchment-card p-1.5 flex flex-col items-center text-center hover:border-amber-700 active:scale-95 transition"
+                    className={`relative rounded-xl active:scale-95 transition ${
+                      isRainbowCard ? 'htht-rainbow-frame p-[2px]' : ''
+                    }`}
                   >
-                    <PirateAvatar
-                      heroId={oh.heroId}
-                      skinId={oh.equippedSkinId}
-                      size={62}
-                      levelBadge={oh.level}
-                    />
-                    <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
-                      {tpl.name}
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-center gap-1">
-                      <StarDisplay stars={oh.stars} compact />
-                      {inFormation && (
-                        <span className="px-1 py-[1px] rounded bg-emerald-600 text-white text-[7px] font-black">
-                          Trận
-                        </span>
-                      )}
+                    <div className="w-full h-full rounded-[10px] htht-parchment-card p-1.5 flex flex-col items-center text-center hover:border-amber-700">
+                      <PirateAvatar
+                        heroId={oh.heroId}
+                        skinId={oh.equippedSkinId}
+                        size={62}
+                        levelBadge={oh.level}
+                      />
+                      <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
+                        {tpl.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-center gap-1">
+                        <StarDisplay stars={oh.stars} compact />
+                        {inFormation && (
+                          <span className="px-1 py-[1px] rounded bg-emerald-600 text-white text-[7px] font-black">
+                            Trận
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1535,24 +1598,34 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
             <div className="grid grid-cols-4 md:grid-cols-5 gap-2">
               {codexList.map((tpl) => {
                 const isOwned = Boolean(save.ownedHeroes[tpl.id]);
+                const isRainbowCard =
+                  tpl.rarity === 'SP' || tpl.rarity === 'UR' || tpl.epithet.includes('[S???]');
                 return (
                   <button
                     key={tpl.id}
+                    type="button"
                     onClick={() => {
                       soundEngine.playClick();
                       setSelectedHeroId(tpl.id);
+                      setSelectedSkillIdx(0);
                     }}
-                    className={`rounded-xl p-1.5 flex flex-col items-center text-center border transition active:scale-95 ${
-                      isOwned
-                        ? 'htht-parchment-card border-amber-600'
-                        : 'bg-amber-100/55 border-amber-500/40 opacity-85'
+                    className={`rounded-xl transition active:scale-95 ${
+                      isRainbowCard ? 'htht-rainbow-frame p-[2px]' : ''
                     }`}
                   >
-                    <PirateAvatar heroId={tpl.id} size={58} />
-                    <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
-                      {tpl.name}
+                    <div
+                      className={`w-full h-full rounded-[10px] p-1.5 flex flex-col items-center text-center border ${
+                        isOwned
+                          ? 'htht-parchment-card border-amber-600'
+                          : 'bg-amber-100/75 border-amber-500/40 opacity-90'
+                      }`}
+                    >
+                      <PirateAvatar heroId={tpl.id} size={58} />
+                      <div className="mt-1 text-[10px] font-black text-wood-900 truncate w-full">
+                        {tpl.name}
+                      </div>
+                      <StarDisplay stars={tpl.initialStars ?? 5} compact />
                     </div>
-                    <StarDisplay stars={tpl.initialStars ?? 5} compact />
                   </button>
                 );
               })}

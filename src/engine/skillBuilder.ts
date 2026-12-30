@@ -1,4 +1,6 @@
 import type {
+  HeroTemplate,
+  ModularBasicAttackModifier,
   ModularSkillConfig,
   PassiveStatModifier,
   PrimaryEffectType,
@@ -167,23 +169,57 @@ export function describeModularSkill(
   if (cfg.category === 'PASSIVE' || cfg.category === 'E_TALENT') {
     const p = cfg.passiveStats ?? {};
     const parts: string[] = [];
-    if (p.atkPct) parts.push(`+${p.atkPct}% ATK`);
-    if (p.hpPct) parts.push(`+${p.hpPct}% HP`);
-    if (p.defPct) parts.push(`+${p.defPct}% DEF`);
-    if (p.spd) parts.push(`+${p.spd} Tốc Độ`);
-    if (p.crit) parts.push(`+${p.crit}% Bạo Kích`);
+    if (p.atkPct) parts.push(`+${p.atkPct}% Công`);
+    if (p.hpPct) parts.push(`+${p.hpPct}% Máu`);
+    if (p.defPct) parts.push(`+${p.defPct}% Thủ`);
+    if (p.spd) parts.push(`+${p.spd} Tốc độ`);
+    if (p.crit) parts.push(`+${p.crit}% Chí mạng`);
+    if (p.ignoreDefPct) parts.push(`+${p.ignoreDefPct}% Xuyên thủ`);
+    if (p.ultDmgBonusPct) parts.push(`+${p.ultDmgBonusPct}% ST Kỹ năng`);
     if (p.dmgRedPct) parts.push(`+${p.dmgRedPct}% Giảm ST`);
-    if (p.ccImmunePct) parts.push(`+${p.ccImmunePct}% Miễn Khống`);
+    if (p.ccImmunePct) parts.push(`+${p.ccImmunePct}% Miễn khống`);
     if (p.startRage) parts.push(`+${p.startRage} Nộ đầu trận`);
-    if (p.lifestealPct) parts.push(`+${p.lifestealPct}% Hút Máu`);
-    if (p.counterChancePct) parts.push(`+${p.counterChancePct}% Phản Đòn`);
-    if (p.regenHpPct) parts.push(`Hồi ${p.regenHpPct}% HP mỗi lượt`);
+    if (p.lifestealPct) parts.push(`+${p.lifestealPct}% Hút máu`);
+    if (p.counterChancePct) parts.push(`${p.counterChancePct}% Phản đòn`);
+    if (p.regenHpPct) parts.push(`Hồi ${p.regenHpPct}% Máu đầu lượt`);
     if (p.dodgeChargesPerRound) parts.push(`Né ${p.dodgeChargesPerRound} đòn đầu mỗi hiệp`);
-    if (p.reviveSelfOncePct) parts.push(`Tự tái sinh 1 lần (${p.reviveSelfOncePct}% HP)`);
-    if (p.stealAtkOnDeathPct) parts.push(`Hút ${p.stealAtkOnDeathPct}% ATK khi có kẻ tử trận`);
-    if (p.protectLowestAlly) parts.push('Đỡ sát thương thay đồng đội HP thấp nhất');
+    if (p.openingTeamShieldPct) parts.push(`Đầu trận tạo Khiên ${p.openingTeamShieldPct}% Máu cho toàn đội`);
+    if (p.openingEnemySpdDown) parts.push(`Đầu trận áp chế toàn địch -${p.openingEnemySpdDown} Tốc & Giảm giáp`);
+    if (p.openingEnemyVulnerable) parts.push('Đầu trận đánh dấu Truy Nã kẻ địch Công cao nhất');
+    if (p.soulLinkAllies) parts.push(`Liên Kết chia sẻ sát thương với ${p.soulLinkAllies} đồng đội`);
+    if (p.assistChancePct) parts.push(`${p.assistChancePct}% Đánh ké khi đồng đội tung Nộ`);
+    if (p.onKillPursuitPct) parts.push(`Hạ mục tiêu truy kích ngay ${p.onKillPursuitPct}% Công`);
+    if (p.cheatDeathUndyingRounds) parts.push(`Miễn tử Bất tử ${p.cheatDeathUndyingRounds} lượt & hồi máu khi chịu đòn kết liễu`);
+    if (p.lowHpBurstRageAndCleanse) parts.push('Dưới 50% Máu tự xóa hiệu ứng xấu & hồi +60 Nộ');
+    if (p.reviveSelfOncePct) parts.push(`Tự hồi sinh 1 lần (${p.reviveSelfOncePct}% Máu)`);
+    if (p.reviveAllyOncePct) parts.push(`Hồi sinh đồng đội tử trận đầu tiên (${p.reviveAllyOncePct}% Máu)`);
+    if (p.turnStartCleanseSelf) parts.push('Đầu lượt tự thanh tẩy khống chế');
+    if (p.onHitInflictStatus) parts.push(`Khi bị đánh phản hiệu ứng ${STATUS_EFFECT_META[p.onHitInflictStatus].label}`);
+    if (p.onHitHealMaxHpPct) parts.push(`Khi bị đánh hồi ${p.onHitHealMaxHpPct}% Máu`);
+    if (p.endOfRoundAoEPct) parts.push(`Cuối hiệp bùng nổ Bá Khí gây ${p.endOfRoundAoEPct}% Công toàn địch`);
+    if (p.stackingAtkPerTurnPct) parts.push(`Mỗi lượt cộng dồn Ấn chú +${p.stackingAtkPerTurnPct}% Công & Xuyên thủ`);
+    if (p.onDeathExplosionStatus) parts.push(`Tử trận phát nổ ${STATUS_EFFECT_META[p.onDeathExplosionStatus].label} toàn địch`);
+    if (p.onAllyDeathAtkAndRage) parts.push(`Đồng đội ngã xuống tăng +${p.onAllyDeathAtkAndRage}% Công & +35 Nộ`);
+    if (p.stealAtkOnDeathPct) parts.push(`Đoạt ${p.stealAtkOnDeathPct}% Công mỗi khi có kẻ tử trận`);
+    if (p.protectLowestAlly) parts.push('Đỡ đòn thay đồng đội thấp máu nhất');
+    if (cfg.basicAttack) {
+      const ba = cfg.basicAttack;
+      const baParts: string[] = [
+        `Đánh thường tấn công ${SKILL_TARGET_LABELS[ba.target ?? 'SINGLE_FRONT'].toLowerCase()} (${ba.powerPct ?? 135}% Công)`,
+      ];
+      if (ba.healAlliesMaxHpPct) baParts.push(`hồi ${ba.healAlliesMaxHpPct}% Máu toàn đội`);
+      if (ba.selfRageGain) baParts.push(`+${ba.selfRageGain} Nộ bản thân`);
+      if (ba.drainRageAmount) baParts.push(`cướp ${ba.drainRageAmount} Nộ mục tiêu`);
+      if (ba.dispelEnemyBuffs) baParts.push('xóa Buff mục tiêu');
+      for (const st of ba.statuses ?? []) {
+        baParts.push(
+          `${Math.round(st.chance * 100)}% ${STATUS_EFFECT_META[st.type].label}${st.duration > 0 ? ` (${st.duration} lượt)` : ''}`
+        );
+      }
+      parts.push(baParts.join(', '));
+    }
     return parts.length > 0
-      ? `Nội tại Bá Khí: ${parts.join(', ')}.`
+      ? `Nội tại: ${parts.join('; ')}.`
       : 'Cường hóa bản năng chiến đấu Tân Thế Giới.';
   }
 
@@ -267,6 +303,8 @@ export function buildModularSkill(params: {
   neverMiss?: boolean;
   statuses?: StatusAttachment[];
   passiveStats?: PassiveStatModifier;
+  basicAttack?: ModularBasicAttackModifier;
+  voidUpgradeDesc?: string;
   unlockAscension?: number;
   vfx?: VfxPreset;
   cutInSubtitle?: string;
@@ -292,6 +330,8 @@ export function buildModularSkill(params: {
     neverMiss: params.neverMiss,
     statuses: params.statuses ?? [],
     passiveStats: params.passiveStats,
+    basicAttack: params.basicAttack,
+    voidUpgradeDesc: params.voidUpgradeDesc,
     unlockAscension: params.unlockAscension,
     vfx: params.vfx ?? 'HAKI_SLASH',
     cutInSubtitle: params.cutInSubtitle,
@@ -301,6 +341,97 @@ export function buildModularSkill(params: {
     ...base,
     description: describeModularSkill({ ...base, description: params.description }),
   };
+}
+
+/**
+ * Resolves a hero's Primary Active / Ultimate Rage Skill cleanly across both
+ * canonical [ULTIMATE, PASSIVE, PASSIVE, PASSIVE] and legacy customHeroes [NORMAL, ULTIMATE, ...].
+ */
+export function getHeroUltimateSkill(tpl: HeroTemplate): ModularSkillConfig {
+  return tpl.skills.find((s) => s.category === 'ULTIMATE') ?? tpl.skills[0];
+}
+
+/**
+ * Resolves a hero's Basic Attack (incorporating any Passive basicAttack modifiers,
+ * legacy NORMAL skill, or class-appropriate default attack).
+ */
+export function getHeroBasicAttackSkill(tpl: HeroTemplate): ModularSkillConfig {
+  const legacyNormal = tpl.skills.find((s) => s.category === 'NORMAL');
+  if (legacyNormal) return legacyNormal;
+
+  const passiveWithBa = tpl.skills.find((s) => s.category === 'PASSIVE' && s.basicAttack);
+  const ba = passiveWithBa?.basicAttack;
+  const defaultEffect: PrimaryEffectType =
+    tpl.heroClass === 'HO_TRO'
+      ? 'HEAL_ATK'
+      : tpl.heroClass === 'CHI_HUY'
+        ? 'MAGIC_DMG'
+        : 'PHYS_DMG';
+  const defaultTarget: SkillTargetModule =
+    tpl.heroClass === 'HO_TRO' ? 'LOWEST_HP_ALLY' : 'SINGLE_FRONT';
+
+  return buildModularSkill({
+    id: `${tpl.id}_basic`,
+    name: ba?.name ?? (passiveWithBa ? passiveWithBa.name : 'Đánh Thường Bá Khí'),
+    category: 'NORMAL',
+    target: ba?.target ?? defaultTarget,
+    primaryEffect: ba?.primaryEffect ?? defaultEffect,
+    powerPct: ba?.powerPct ?? (tpl.heroClass === 'HO_TRO' ? 125 : 135),
+    lifestealPct: ba?.lifestealPct,
+    splashPct: ba?.splashPct,
+    pursuitChancePct: ba?.pursuitChancePct,
+    ignoreDefPct: ba?.ignoreDefPct,
+    drainRageAmount: ba?.drainRageAmount,
+    dispelEnemyBuffs: ba?.dispelEnemyBuffs,
+    neverMiss: ba?.neverMiss,
+    statuses: ba?.statuses ?? [],
+    basicAttack: ba,
+    vfx: ba?.vfx ?? (tpl.heroClass === 'HO_TRO' ? 'HEAL_AURA' : 'HAKI_SLASH'),
+  });
+}
+
+/**
+ * Aggregates all active passive trigger mechanics on a HeroTemplate for 6v6 combat execution.
+ */
+export function collectHeroPassiveMechanics(tpl?: HeroTemplate): PassiveStatModifier {
+  const agg: PassiveStatModifier = {};
+  if (!tpl) return agg;
+  for (const sk of tpl.skills) {
+    if ((sk.category === 'PASSIVE' || sk.category === 'E_TALENT') && sk.passiveStats) {
+      const p = sk.passiveStats;
+      if (p.openingTeamShieldPct)
+        agg.openingTeamShieldPct = (agg.openingTeamShieldPct ?? 0) + p.openingTeamShieldPct;
+      if (p.openingEnemySpdDown)
+        agg.openingEnemySpdDown = (agg.openingEnemySpdDown ?? 0) + p.openingEnemySpdDown;
+      if (p.openingEnemyVulnerable) agg.openingEnemyVulnerable = true;
+      if (p.soulLinkAllies)
+        agg.soulLinkAllies = Math.max(agg.soulLinkAllies ?? 0, p.soulLinkAllies);
+      if (p.assistChancePct)
+        agg.assistChancePct = Math.min(85, (agg.assistChancePct ?? 0) + p.assistChancePct);
+      if (p.onKillPursuitPct)
+        agg.onKillPursuitPct = Math.max(agg.onKillPursuitPct ?? 0, p.onKillPursuitPct);
+      if (p.cheatDeathUndyingRounds)
+        agg.cheatDeathUndyingRounds = Math.max(
+          agg.cheatDeathUndyingRounds ?? 0,
+          p.cheatDeathUndyingRounds
+        );
+      if (p.lowHpBurstRageAndCleanse) agg.lowHpBurstRageAndCleanse = true;
+      if (p.reviveAllyOncePct)
+        agg.reviveAllyOncePct = Math.max(agg.reviveAllyOncePct ?? 0, p.reviveAllyOncePct);
+      if (p.turnStartCleanseSelf) agg.turnStartCleanseSelf = true;
+      if (p.onHitInflictStatus) agg.onHitInflictStatus = p.onHitInflictStatus;
+      if (p.onHitHealMaxHpPct)
+        agg.onHitHealMaxHpPct = (agg.onHitHealMaxHpPct ?? 0) + p.onHitHealMaxHpPct;
+      if (p.endOfRoundAoEPct)
+        agg.endOfRoundAoEPct = (agg.endOfRoundAoEPct ?? 0) + p.endOfRoundAoEPct;
+      if (p.stackingAtkPerTurnPct)
+        agg.stackingAtkPerTurnPct = (agg.stackingAtkPerTurnPct ?? 0) + p.stackingAtkPerTurnPct;
+      if (p.onDeathExplosionStatus) agg.onDeathExplosionStatus = p.onDeathExplosionStatus;
+      if (p.onAllyDeathAtkAndRage)
+        agg.onAllyDeathAtkAndRage = (agg.onAllyDeathAtkAndRage ?? 0) + p.onAllyDeathAtkAndRage;
+    }
+  }
+  return agg;
 }
 
 /**

@@ -1,8 +1,6 @@
 import type {
   FactionType,
   HeroTalentBookState,
-  NamedTreasureId,
-  NamedTreasureTemplate,
   PuppetFactionKey,
   PuppetStarTier,
   TalentBookBranch,
@@ -100,82 +98,9 @@ export function consumeAnyTenStarPuppet(
   return null;
 }
 
-// ==================== BẢO VẬT KINH ĐIỂN (NAMED TREASURES) ====================
+// ==================== BẢO VẬT KINH ĐIỂN (10 NAMED TREASURES / ARTIFACTS) ====================
 
-export const NAMED_TREASURES: NamedTreasureTemplate[] = [
-  {
-    id: 'mu_mihawk',
-    name: 'Mũ Kiếm Khách Mihawk',
-    rarity: 'SSS',
-    iconEmoji: '🎩',
-    atkPct: 18,
-    hpPct: 10,
-    critBonus: 12,
-    spdBonus: 8,
-    desc: 'Tăng +18% Công, +12% Bạo Kích & +8 Tốc độ cho kiếm khách chủ lực.',
-  },
-  {
-    id: 'nhan_hoa_robin',
-    name: 'Nhẫn Hoa Hana Hana',
-    rarity: 'SS',
-    iconEmoji: '🌸',
-    atkPct: 12,
-    hpPct: 16,
-    critBonus: 6,
-    spdBonus: 10,
-    desc: 'Tăng +16% Máu, +12% Công & +10 Tốc độ ra đòn khống chế.',
-  },
-  {
-    id: 'chan_lua_sanji',
-    name: 'Chân Lửa Diable Jambe',
-    rarity: 'SSS',
-    iconEmoji: '🔥',
-    atkPct: 16,
-    hpPct: 14,
-    critBonus: 10,
-    spdBonus: 14,
-    desc: 'Tăng +14 Tốc độ, +16% Công & +10% Bạo Kích tiên phong.',
-  },
-  {
-    id: 'ao_choang_rau_trang',
-    name: 'Áo Choàng Đại Hải Tặc Râu Trắng',
-    rarity: 'UR',
-    iconEmoji: '🧥',
-    atkPct: 20,
-    hpPct: 28,
-    critBonus: 8,
-    spdBonus: 8,
-    desc: 'Tăng +28% Máu tối đa & +20% Công chấn động Đại Hải Trình.',
-  },
-  {
-    id: 'vanh_dai_nika',
-    name: 'Vành Đai Thần Mặt Trời Nika',
-    rarity: 'SP',
-    iconEmoji: '☀️',
-    atkPct: 26,
-    hpPct: 26,
-    critBonus: 15,
-    spdBonus: 16,
-    desc: 'Thần vật Tự Do: +26% Công, +26% Máu, +15% Bạo Kích, +16 Tốc độ.',
-  },
-  {
-    id: 'la_ban_laugh_tale',
-    name: 'La Bàn Vĩnh Cửu Laugh Tale',
-    rarity: 'UR',
-    iconEmoji: '🧭',
-    atkPct: 22,
-    hpPct: 20,
-    critBonus: 12,
-    spdBonus: 12,
-    desc: 'Kim chỉ nam Vua Hải Tặc: +22% Công, +20% Máu, +12% Bạo Kích, +12 Tốc độ.',
-  },
-];
-
-export const NAMED_TREASURE_MAP: Record<NamedTreasureId, NamedTreasureTemplate> =
-  Object.fromEntries(NAMED_TREASURES.map((t) => [t.id, t])) as Record<
-    NamedTreasureId,
-    NamedTreasureTemplate
-  >;
+export { NAMED_TREASURES, NAMED_TREASURE_MAP } from './artifacts';
 
 // ==================== CUỐN SÁCH THIÊN PHÚ 2 TRANG ====================
 

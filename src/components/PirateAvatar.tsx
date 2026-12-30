@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { FACTION_META, getHeroMap, RARITY_META } from '../data/heroes';
+import { CLASS_META, FACTION_META, getHeroMap, RARITY_META } from '../data/heroes';
 import { PET_MAP } from '../data/pets';
 import { SKIN_MAP } from '../data/skins';
 import { formatStarLabel } from '../engine/stats';
 import type {
   FactionType,
   HeroArtOverride,
+  HeroClass,
   HeroTemplate,
   HeroVisualConfig,
   PetId,
@@ -75,41 +76,130 @@ function resolvePlayableImageUrl(
 
 // ==================== FACTION, RARITY, STAR & PET SVG BADGES ====================
 
-export const FactionIcon: React.FC<{ faction: FactionType; size?: number }> = ({
-  faction,
-  size = 16,
-}) => {
+const FACTION_ORB_STYLE: Record<
+  FactionType,
+  { bgFrom: string; bgTo: string; rim: string; iconFill: string }
+> = {
+  NHANH_NHEN: { bgFrom: '#38bdf8', bgTo: '#0369a1', rim: '#bae6fd', iconFill: '#ffffff' },
+  BEN_BI: { bgFrom: '#fb923c', bgTo: '#9a3412', rim: '#fed7aa', iconFill: '#fff7ed' },
+  CHINH_XAC: { bgFrom: '#4ade80', bgTo: '#15803d', rim: '#bbf7d0', iconFill: '#f0fdf4' },
+  SINH_KHI: { bgFrom: '#fb7185', bgTo: '#9f1239', rim: '#fecdd3', iconFill: '#fff1f2' },
+  THONG_MINH: { bgFrom: '#c084fc', bgTo: '#6b21a8', rim: '#e9d5ff', iconFill: '#faf5ff' },
+  MINH_MAN: { bgFrom: '#facc15', bgTo: '#a16207', rim: '#fef08a', iconFill: '#fefce8' },
+};
+
+export const FactionIcon: React.FC<{
+  faction: FactionType;
+  size?: number;
+  selected?: boolean;
+}> = ({ faction, size = 16, selected = false }) => {
   const meta = FACTION_META[faction];
+  const orb = FACTION_ORB_STYLE[faction];
   return (
     <span
       title={`Hệ ${meta.name}`}
-      style={{ width: size, height: size }}
-      className={`inline-flex items-center justify-center rounded-full border ${meta.bgClass} ${meta.borderClass} shrink-0 shadow-sm`}
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 32% 28%, ${orb.bgFrom}, ${orb.bgTo} 82%)`,
+        boxShadow: selected
+          ? undefined
+          : `0 1px 3px rgba(0,0,0,0.65), inset 0 1px 1px rgba(255,255,255,0.55)`,
+        borderColor: selected ? '#fef08a' : orb.rim,
+      }}
+      className={`inline-flex items-center justify-center rounded-full border-[1.5px] shrink-0 select-none pointer-events-none ${
+        selected ? 'htht-faction-fire-ring scale-110' : ''
+      }`}
     >
-      <svg viewBox="0 0 24 24" width={size * 0.68} height={size * 0.68} fill={meta.color}>
-        {faction === 'NHANH_NHEN' && <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />}
+      <svg viewBox="0 0 24 24" width={size * 0.68} height={size * 0.68} fill={orb.iconFill}>
+        {/* Nhanh nhẹn: Cánh chim tốc độ chuẩn bản gốc */}
+        {faction === 'NHANH_NHEN' && (
+          <path d="M20 4c-5.2.3-9.6 2.8-12.2 6.8-.9-.2-1.8-.1-2.8.4 1.6.7 2.8 1.9 3.4 3.5-1.7.3-3.2 1.2-4.4 2.7 3.8.5 7.4-.6 10.2-3.2-1.3-.1-2.3-.5-3-.9 2.7-.5 5-2 6.6-4.2-1.2 0-2.2-.2-2.9-.6 2.2-.9 3.9-2.4 5.1-4.5z" />
+        )}
+        {/* Bền bỉ: Nắm đấm thép chuẩn bản gốc */}
         {faction === 'BEN_BI' && (
-          <path d="M12 2L4 5v6c0 5.5 3.4 10.7 8 12 4.6-1.3 8-6.5 8-12V5l-8-3z" />
+          <path d="M8 5a1.5 1.5 0 013 0v2h.5V4.5a1.5 1.5 0 013 0V7h.5V5.5a1.5 1.5 0 013 0V12c0 4.2-2.7 7.5-6.5 7.5S5 16.5 5 12.5V9.5A1.5 1.5 0 018 9v1h.5V5z" />
         )}
+        {/* Chính xác: Con mắt ưng chuẩn bản gốc */}
         {faction === 'CHINH_XAC' && (
-          <path d="M12 3a9 9 0 109 9 9 9 0 00-9-9zm0 14a5 5 0 115-5 5 5 0 01-5 5zm0-7a2 2 0 102 2 2 2 0 00-2-2z" />
+          <path d="M12 5C6.5 5 2.2 8.4 1 12c1.2 3.6 5.5 7 11 7s9.8-3.4 11-7c-1.2-3.6-5.5-7-11-7zm0 11.2A4.2 4.2 0 1116.2 12 4.2 4.2 0 0112 16.2zm0-6.4A2.2 2.2 0 1014.2 12 2.2 2.2 0 0012 9.8z" />
         )}
+        {/* Sinh khí: Trái tim sinh lực chuẩn bản gốc */}
         {faction === 'SINH_KHI' && (
-          <path d="M17 3C9 3 4 8 4 15c0 2.5 1 4.5 2.5 6 1-4 4-7 8.5-8-3.5 2-5.5 5-6 8 6.5 0 11-5 11-12 0-2.5-.8-4.5-3-6z" />
+          <path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.5 2 7.7 2 4.6 4.4 2.2 7.5 2.2c1.7 0 3.4.8 4.5 2.1 1.1-1.3 2.8-2.1 4.5-2.1 3.1 0 5.5 2.4 5.5 5.5 0 3.8-3.4 6.9-8.6 11.5L12 20.5z" />
         )}
+        {/* Thông minh: Đầu trí tuệ tím chuẩn bản gốc */}
         {faction === 'THONG_MINH' && (
-          <path d="M12 2l2.6 6.4L21 11l-6.4 2.6L12 20l-2.6-6.4L3 11l6.4-2.6L12 2z" />
+          <path d="M12 3a7 7 0 00-7 7c0 2.4 1.2 4.5 3 5.7V19h7v-2h1.5a2.5 2.5 0 002.5-2.5V13l1.3-.8L19 10a7 7 0 00-7-7zm-.5 3.5a2.5 2.5 0 012.5 2.5h-1.5a1 1 0 10-2 0c0 .8.6 1.2 1.2 1.6.7.4 1.3 1 1.3 2.1h-1.8c0-.7-.4-1-1-1.4-.7-.5-1.5-1.1-1.5-2.3a2.5 2.5 0 012.8-2.5z" />
         )}
+        {/* Minh mẫn: Hiền giả áo choàng mũ trùm vàng chuẩn bản gốc */}
         {faction === 'MINH_MAN' && (
-          <path d="M12 2l3 5 6-2-2 6 4 5-6 1-5 5-5-5-6-1 4-5-2-6 6 2 3-5z" />
+          <path d="M12 2.5C7.8 2.5 4.5 6.2 4.5 11v6.5L8 20.5h8l3.5-3V11c0-4.8-3.3-8.5-7.5-8.5zm0 3.2c2.5 0 4.3 2.1 4.3 4.8 0 1.4-.6 2.7-1.6 3.5L12 12.2 9.3 14c-1-.8-1.6-2.1-1.6-3.5 0-2.7 1.8-4.8 4.3-4.8z" />
         )}
       </svg>
     </span>
   );
 };
 
-export const RarityBadge: React.FC<{ rarity: Rarity }> = ({ rarity }) => {
+/**
+ * 5 Huy Hiệu Nghề (03_htht_class_icon_1..5): Nền tròn nâu sẫm viền vàng kim
+ * Kiếm Sĩ (Kiếm) • Đấu Sĩ (Mũ Giáp) • Xạ Thủ (Tâm Ngắm) • Chỉ Huy (Cờ Hải Tặc) • Hỗ Trợ (Mỏ Neo)
+ */
+export const ClassIcon: React.FC<{ heroClass: HeroClass; size?: number }> = ({
+  heroClass,
+  size = 15,
+}) => {
+  const meta = CLASS_META[heroClass];
+  return (
+    <span
+      title={meta.name}
+      style={{
+        width: size,
+        height: size,
+        background: 'radial-gradient(circle at 35% 28%, #6d3a1a 0%, #2b1306 85%)',
+        boxShadow: '0 1px 2.5px rgba(0,0,0,0.75), inset 0 1px 1px rgba(254,240,138,0.45)',
+        borderColor: '#f5be4f',
+      }}
+      className="inline-flex items-center justify-center rounded-full border-[1.4px] shrink-0 select-none pointer-events-none"
+    >
+      <svg viewBox="0 0 24 24" width={size * 0.68} height={size * 0.68} fill="#fde047">
+        {/* KIEM_SI: Thanh kiếm chéo vàng kim */}
+        {heroClass === 'KIEM_SI' && (
+          <path d="M19.5 3L14 5.2 6.8 12.4l-2.1-.7-1.4 1.4 2.8 2.8-2.6 2.6 1.4 1.4 2.6-2.6 2.8 2.8 1.4-1.4-.7-2.1L18.2 9.4 20.5 4 19.5 3z" />
+        )}
+        {/* DAU_SI: Mũ giáp chiến binh */}
+        {heroClass === 'DAU_SI' && (
+          <path d="M12 2.5C7.3 2.5 4 6 4 10.8V19l3.5 2v-6.5h3v4h3v-4h3V21L20 19v-8.2C20 6 16.7 2.5 12 2.5zm-3.5 7.5L12 8.5l3.5 1.5v2L12 11l-3.5 1v-2z" />
+        )}
+        {/* XA_THU: Tâm ngắm xạ kích */}
+        {heroClass === 'XA_THU' && (
+          <path d="M11 2v2.1A8 8 0 004.1 11H2v2h2.1A8 8 0 0011 19.9V22h2v-2.1A8 8 0 0019.9 13H22v-2h-2.1A8 8 0 0013 4.1V2h-2zm1 4a6 6 0 110 12 6 6 0 010-12zm0 3.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" />
+        )}
+        {/* CHI_HUY: Cờ Hải Tặc tung bay */}
+        {heroClass === 'CHI_HUY' && (
+          <path d="M5 3v18h2v-7h12l-2.5-4.5L19 5H7V3H5zm6.5 3.5a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z" />
+        )}
+        {/* HO_TRO: Mỏ neo đại dương */}
+        {heroClass === 'HO_TRO' && (
+          <path d="M12 2a2.5 2.5 0 00-.9 4.8V9H8v2h3.1v6.8A6.5 6.5 0 016.2 13H4a8.5 8.5 0 008 8.5 8.5 8.5 0 008-8.5h-2.2a6.5 6.5 0 01-4.9 4.8V11H16V9h-3.1V6.8A2.5 2.5 0 0012 2z" />
+        )}
+      </svg>
+    </span>
+  );
+};
+
+export const RarityBadge: React.FC<{ rarity: Rarity; isSecretMod?: boolean }> = ({
+  rarity,
+  isSecretMod = false,
+}) => {
   const meta = RARITY_META[rarity];
+  if (isSecretMod) {
+    return (
+      <span className="px-1.5 py-0.5 text-[9px] leading-none rounded htht-rainbow-frame text-slate-950 font-black">
+        S???
+      </span>
+    );
+  }
   return (
     <span className={`px-1.5 py-0.5 text-[9px] leading-none rounded ${meta.badgeBg}`}>
       {meta.label}
@@ -150,22 +240,22 @@ export const StarDisplay: React.FC<{ stars: number; compact?: boolean }> = ({
       {Array.from({ length: count }).map((_, i) => (
         <span
           key={i}
-          className={`text-xs leading-none drop-shadow ${
-            isCrimson ? 'text-red-500' : 'text-amber-400'
+          className={`text-xs leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)] ${
+            isCrimson ? 'text-rose-500' : 'text-amber-400'
           }`}
         >
           ★
         </span>
       ))}
       {isCrimson && (
-        <span className="ml-0.5 text-[9px] font-black text-red-400">({stars}★)</span>
+        <span className="ml-0.5 text-[9px] font-black text-rose-300 drop-shadow">({stars}★)</span>
       )}
     </div>
   );
 };
 
 /**
- * 3D Chibi Pet Companion SVG (U Linh Mã SP, Laboon Chiến Giáp UR, Hỏa Điểu South Bird SS+)
+ * 3D Chibi Pet Companion SVG (5 Canonical Pets: U Linh Mã, Thanh Long, Cá Sấu Chuối, Laboon, Hỏa Điểu)
  */
 export const PetAvatarSvg: React.FC<{
   petId: PetId;
@@ -174,8 +264,8 @@ export const PetAvatarSvg: React.FC<{
 }> = ({ petId, size = 54, frameless = false }) => {
   const pet = PET_MAP[petId] ?? PET_MAP.u_linh_ma;
   const svgNode = (
-    <svg viewBox="0 0 80 80" className="w-full h-full overflow-visible drop-shadow">
-      <ellipse cx="40" cy="44" rx="28" ry="26" fill={pet.primaryColor} opacity="0.2" />
+    <svg viewBox="0 0 80 80" className="w-full h-full overflow-visible drop-shadow pointer-events-none">
+      <ellipse cx="40" cy="44" rx="28" ry="26" fill={pet.primaryColor} opacity="0.22" />
       {petId === 'u_linh_ma' && (
         <g>
           <path
@@ -188,6 +278,52 @@ export const PetAvatarSvg: React.FC<{
           <polygon points="50,18 64,5 55,23" fill="#fde047" />
           <circle cx="51" cy="26" r="2.6" fill="#fde047" />
           <path d="M14 26 L24 34 L18 40 L28 50" stroke="#ef4444" strokeWidth="2" fill="none" />
+        </g>
+      )}
+      {petId === 'blue_dragon' && (
+        <g>
+          <path
+            d="M14 58 C12 38, 28 24, 44 28 C58 31, 66 20, 62 12 C52 14, 46 20, 42 22 C32 14, 18 24, 18 42 C18 54, 34 62, 56 58 C66 56, 70 46, 62 42"
+            fill="none"
+            stroke="#0284c7"
+            strokeWidth="9"
+            strokeLinecap="round"
+          />
+          <path
+            d="M14 58 C12 38, 28 24, 44 28 C58 31, 66 20, 62 12"
+            fill="none"
+            stroke="#38bdf8"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          {/* Dragon head + golden horns + flame cloud */}
+          <ellipse cx="56" cy="26" rx="11" ry="8" fill="#0ea5e9" stroke="#fde047" strokeWidth="1.8" />
+          <polygon points="50,18 46,7 55,16" fill="#facc15" />
+          <polygon points="58,18 60,7 64,18" fill="#facc15" />
+          <circle cx="59" cy="25" r="2.4" fill="#fef08a" />
+          <path d="M64 29 Q74 28 73 35" stroke="#ef4444" strokeWidth="2.2" fill="none" />
+        </g>
+      )}
+      {petId === 'ca_sau_chuoi' && (
+        <g>
+          {/* Crocodile body */}
+          <path
+            d="M12 52 Q24 34 48 36 L68 38 Q72 44 66 48 L48 48 L46 58 L38 58 L38 50 L24 52 L22 58 L14 58 Z"
+            fill="#4d7c0f"
+            stroke="#bef264"
+            strokeWidth="1.8"
+          />
+          {/* Famous giant yellow Banana on head! */}
+          <path
+            d="M36 35 Q34 16 50 12 Q46 24 46 35 Z"
+            fill="#facc15"
+            stroke="#a16207"
+            strokeWidth="1.8"
+          />
+          {/* Teeth & fierce eye */}
+          <polyline points="52,44 55,47 58,44 61,47 64,44" fill="none" stroke="#ffffff" strokeWidth="1.8" />
+          <circle cx="52" cy="39" r="2.4" fill="#fef08a" />
+          <circle cx="52.5" cy="39" r="1.1" fill="#111827" />
         </g>
       )}
       {petId === 'laboon_chien_giap' && (
@@ -354,51 +490,69 @@ export const PirateAvatar: React.FC<{
     );
   }
 
+  const isSecretMod = tpl.epithet.includes('[S???]');
+  const isRainbowQuality8 = tpl.rarity === 'SP' || tpl.rarity === 'UR' || isSecretMod;
+  const badgeSize = Math.max(13, Math.round(size * 0.24));
+
   return (
     <div
       style={{ width: size, height: size }}
-      className={`relative rounded-xl border-2 bg-gradient-to-b ${rarityStyle.cardFrame} overflow-hidden shrink-0 shadow-md ${className}`}
+      className={`relative rounded-xl shrink-0 shadow-md ${
+        isRainbowQuality8 ? 'htht-rainbow-frame p-[2px]' : ''
+      } ${className}`}
     >
-      <div className="w-full h-full p-0.5">
-        {resolvedUrl ? (
-          <img
-            src={resolvedUrl}
-            alt={tpl.name}
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover rounded-lg"
-          />
+      <div
+        className={`relative w-full h-full rounded-[10px] overflow-hidden bg-gradient-to-b ${
+          isRainbowQuality8 ? rarityStyle.cardFrame : `border-2 ${rarityStyle.cardFrame}`
+        }`}
+      >
+        <div className="w-full h-full p-0.5">
+          {resolvedUrl ? (
+            <img
+              src={resolvedUrl}
+              alt={tpl.name}
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover rounded-lg"
+            />
+          ) : (
+            <ChibiMannequinHero
+              heroId={tpl.id}
+              faction={tpl.faction}
+              rarity={tpl.rarity}
+              visual={effectiveVisual}
+              portraitCrop={true}
+            />
+          )}
+        </div>
+
+        <span
+          className={`absolute top-0.5 left-0.5 px-1 py-[1px] text-[8px] leading-none rounded shadow ${
+            isSecretMod ? 'htht-rainbow-frame text-slate-950 font-black' : rarityStyle.badgeBg
+          }`}
+        >
+          {isSecretMod ? 'S???' : tpl.rarity}
+        </span>
+
+        <div className="absolute top-0.5 right-0.5">
+          <FactionIcon faction={tpl.faction} size={badgeSize} />
+        </div>
+
+        {levelBadge !== undefined && (
+          <span className="absolute bottom-0.5 right-0.5 px-1 py-[0.5px] rounded bg-black/75 text-white text-[8px] font-black leading-none">
+            Lv.{levelBadge}
+          </span>
+        )}
+
+        {starsOverride !== undefined ? (
+          <div className="absolute bottom-0.5 left-0.5">
+            <StarDisplay stars={starsOverride} compact />
+          </div>
         ) : (
-          <ChibiMannequinHero
-            heroId={tpl.id}
-            faction={tpl.faction}
-            rarity={tpl.rarity}
-            visual={effectiveVisual}
-            portraitCrop={true}
-          />
+          <div className="absolute bottom-0.5 left-0.5">
+            <ClassIcon heroClass={tpl.heroClass} size={Math.max(12, badgeSize - 1)} />
+          </div>
         )}
       </div>
-
-      <span
-        className={`absolute top-0.5 left-0.5 px-1 py-[1px] text-[8px] leading-none rounded shadow ${rarityStyle.badgeBg}`}
-      >
-        {tpl.rarity}
-      </span>
-
-      <div className="absolute top-0.5 right-0.5">
-        <FactionIcon faction={tpl.faction} size={Math.max(13, Math.round(size * 0.24))} />
-      </div>
-
-      {levelBadge !== undefined && (
-        <span className="absolute bottom-0.5 right-0.5 px-1 py-[0.5px] rounded bg-black/75 text-white text-[8px] font-black leading-none">
-          Lv.{levelBadge}
-        </span>
-      )}
-
-      {starsOverride !== undefined && (
-        <div className="absolute bottom-0.5 left-0.5">
-          <StarDisplay stars={starsOverride} compact />
-        </div>
-      )}
     </div>
   );
 };

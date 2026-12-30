@@ -159,14 +159,14 @@ export const DungeonsTab: React.FC<DungeonsTabProps> = ({
       <div className="relative w-full h-full overflow-hidden select-none">
         {/* Panoramic Ocean Sea Chart Background */}
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 z-0 pointer-events-none"
           style={{
             background:
               'radial-gradient(circle at 50% 45%, #0ea5e9 0%, #0284c7 48%, #075985 85%, #0c4a6e 100%)',
           }}
         />
         {/* Sea Compass Navigation Dotted Routes */}
-        <svg viewBox="0 0 844 390" className="absolute inset-0 w-full h-full pointer-events-none opacity-45">
+        <svg viewBox="0 0 844 390" className="absolute inset-0 z-0 w-full h-full pointer-events-none opacity-45">
           <path
             d="M135 115 Q240 80 340 96 T540 108 T715 120 M200 255 Q340 285 450 255 T675 265"
             stroke="#fef08a"

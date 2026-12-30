@@ -793,12 +793,36 @@ export const HeroFusionCircleModal: React.FC<{
         </div>
 
         <div className="flex-1 min-h-0 htht-parchment p-2.5 grid grid-cols-12 gap-2.5 overflow-hidden">
-          {/* Left Magic Fusion Circle */}
-          <div className="col-span-5 rounded-xl bg-gradient-to-b from-[#3d200d] to-[#231105] border-2 border-[#d9a441] p-3 flex flex-col items-center justify-between text-center relative overflow-hidden">
-            <div className="w-36 h-36 rounded-full border-2 border-dashed border-amber-400/60 flex items-center justify-center relative">
-              <div className="absolute inset-3 rounded-full border border-amber-300/40" />
+          {/* Left Golden Dragon Star-Up Altar (apk_ui_06_fusing_starup) */}
+          <div className="col-span-5 rounded-xl htht-golden-dragon-altar p-3 flex flex-col items-center justify-between text-center relative overflow-hidden">
+            <div className="text-[10px] font-black text-amber-200 tracking-wide">
+              🐉 ĐÀN RỒNG VÀNG THỨC TỈNH SAO
+            </div>
+            <div className="w-36 h-36 rounded-full border-2 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center justify-center relative bg-amber-950/35">
+              <svg
+                viewBox="0 0 120 120"
+                className="absolute inset-0 w-full h-full pointer-events-none opacity-55"
+              >
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  fill="none"
+                  stroke="#fde047"
+                  strokeWidth="1.5"
+                  strokeDasharray="6 4"
+                />
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#f59e0b" strokeWidth="1.2" />
+                <polygon
+                  points="60,10 73,44 109,44 80,66 91,102 60,80 29,102 40,66 11,44 47,44"
+                  fill="none"
+                  stroke="#fbbf24"
+                  strokeWidth="1"
+                  opacity="0.65"
+                />
+              </svg>
               {activeHero && activeTpl ? (
-                <div className="w-20 h-28">
+                <div className="w-20 h-28 z-10">
                   <ChibiMannequinHero
                     heroId={activeTpl.id}
                     faction={activeTpl.faction}
@@ -807,12 +831,12 @@ export const HeroFusionCircleModal: React.FC<{
                   />
                 </div>
               ) : (
-                <span className="text-xs text-amber-200/70">Chọn tướng bên phải</span>
+                <span className="text-xs text-amber-200/70 z-10">Chọn tướng bên phải</span>
               )}
             </div>
 
             {activeHero && activeTpl && (
-              <div className="w-full space-y-1.5">
+              <div className="w-full space-y-1.5 z-10">
                 <div className="text-xs font-black text-amber-200">
                   {activeTpl.name} ({activeHero.stars}★ ➔ {activeHero.stars + 1}★)
                 </div>
@@ -820,6 +844,7 @@ export const HeroFusionCircleModal: React.FC<{
                   Dùng Phôi Lính Chì hoặc Mảnh Tướng cùng hệ để luyện thành {activeHero.stars + 1}★!
                 </div>
                 <button
+                  type="button"
                   onClick={() => onFuseHeroStar(activeHero.heroId)}
                   className="w-full py-2 rounded-xl htht-btn-orange text-xs active:scale-95 transition"
                 >

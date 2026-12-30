@@ -97,6 +97,24 @@ export interface StatusAttachment {
   ignoreImmunity?: boolean;
 }
 
+export interface ModularBasicAttackModifier {
+  name?: string;
+  target?: SkillTargetModule;
+  primaryEffect?: PrimaryEffectType;
+  powerPct?: number;
+  lifestealPct?: number;
+  splashPct?: number;
+  pursuitChancePct?: number;
+  ignoreDefPct?: number;
+  drainRageAmount?: number;
+  dispelEnemyBuffs?: boolean;
+  neverMiss?: boolean;
+  healAlliesMaxHpPct?: number;
+  selfRageGain?: number;
+  statuses?: StatusAttachment[];
+  vfx?: VfxPreset;
+}
+
 export interface PassiveStatModifier {
   hpPct?: number;
   atkPct?: number;
@@ -113,6 +131,25 @@ export interface PassiveStatModifier {
   reviveSelfOncePct?: number;
   stealAtkOnDeathPct?: number;
   protectLowestAlly?: boolean;
+  // Authentic HTHT / APK Passive Triggers & Modifiers
+  ignoreDefPct?: number;
+  ultDmgBonusPct?: number;
+  openingTeamShieldPct?: number;
+  openingEnemySpdDown?: number;
+  openingEnemyVulnerable?: boolean;
+  soulLinkAllies?: number;
+  assistChancePct?: number;
+  onKillPursuitPct?: number;
+  cheatDeathUndyingRounds?: number;
+  lowHpBurstRageAndCleanse?: boolean;
+  reviveAllyOncePct?: number;
+  turnStartCleanseSelf?: boolean;
+  onHitInflictStatus?: StatusEffectType;
+  onHitHealMaxHpPct?: number;
+  endOfRoundAoEPct?: number;
+  stackingAtkPerTurnPct?: number;
+  onDeathExplosionStatus?: StatusEffectType;
+  onAllyDeathAtkAndRage?: number;
 }
 
 export interface ModularSkillConfig {
@@ -134,6 +171,8 @@ export interface ModularSkillConfig {
   neverMiss?: boolean;
   statuses: StatusAttachment[];
   passiveStats?: PassiveStatModifier;
+  basicAttack?: ModularBasicAttackModifier;
+  voidUpgradeDesc?: string;
   unlockAscension?: number;
   vfx: VfxPreset;
   cutInSubtitle?: string;
@@ -304,12 +343,7 @@ export interface HeroTemplate {
   battleSpriteUrl?: string;
   cutInUrl?: string;
   baseStats: BaseStats;
-  skills: [
-    ModularSkillConfig,
-    ModularSkillConfig,
-    ModularSkillConfig,
-    ModularSkillConfig,
-  ];
+  skills: ModularSkillConfig[];
   visual: HeroVisualConfig;
   pixaiPromptHint: string;
   /** Marks the 25 unreleased expansion heroes selectable in Rương L3 */
@@ -346,7 +380,19 @@ export type NamedTreasureId =
   | 'chan_lua_sanji'
   | 'ao_choang_rau_trang'
   | 'vanh_dai_nika'
-  | 'la_ban_laugh_tale';
+  | 'la_ban_laugh_tale'
+  | 'tay_carrot_sulong'
+  | 'nhan_hai_tac'
+  | 'non_bigmom_napoleon'
+  | 'hac_dao_enma'
+  | 'tam_kiem_zoro'
+  | 'mu_ace'
+  | 'mu_law'
+  | 'ao_nami'
+  | 'gay_thoi_tiet'
+  | 'dong_ho_la_ban'
+  | 'sieu_oc_dial'
+  | 'donut_katakuri';
 
 export interface NamedTreasureTemplate {
   id: NamedTreasureId;
@@ -357,6 +403,9 @@ export interface NamedTreasureTemplate {
   hpPct: number;
   critBonus: number;
   spdBonus: number;
+  startRageBonus?: number;
+  dmgRedBonus?: number;
+  ignoreDefBonus?: number;
   desc: string;
 }
 
@@ -408,7 +457,12 @@ export interface OwnedDevilFruit {
   equippedHeroId: string | null;
 }
 
-export type PetId = 'u_linh_ma' | 'laboon_chien_giap' | 'hoa_dieu_south_bird';
+export type PetId =
+  | 'u_linh_ma'
+  | 'laboon_chien_giap'
+  | 'hoa_dieu_south_bird'
+  | 'ca_sau_chuoi'
+  | 'blue_dragon';
 
 export interface PetTemplate {
   id: PetId;
@@ -476,7 +530,11 @@ export type WarshipId =
   | 'thousand_sunny'
   | 'moby_dick'
   | 'red_force'
-  | 'oro_jackson';
+  | 'oro_jackson'
+  | 'polar_tang'
+  | 'ark_maxim'
+  | 'perfume_yuda'
+  | 'germa_66';
 
 export interface WarshipTemplate {
   id: WarshipId;
@@ -495,7 +553,11 @@ export interface WarshipTemplate {
     | 'TRUE_DMG_AND_SPD'
     | 'TRUE_DMG_AND_SHIELD'
     | 'RAGE_AND_CRIT'
-    | 'ULTIMATE_GOL_D_ROGER';
+    | 'ULTIMATE_GOL_D_ROGER'
+    | 'ROOM_CLEANSE_HEAL'
+    | 'RAIGO_LIGHTNING_STUN'
+    | 'CHARM_HEAL_SHIELD'
+    | 'GERMA_TECH_BARRIER';
   basePowerVal: number;
 }
 
@@ -627,6 +689,14 @@ export interface GameSaveState {
     claimedMonthlyDays: number[];
     cakeWishSelectedReward: 'PUPPET_6' | 'L3_CHEST' | 'SOUL_STONES' | 'BEER_10' | 'DIAMONDS_2000';
     cakeWishClaimedDate: string;
+    /** Sự kiện tuần/tháng mở rộng: Xúc Xắc One Piece, Thám Hiểm OP, Tiệc Kẹo Big Mom & Bản Mod Bá Khí Tự Do */
+    dicePosition?: number;
+    diceLaps?: number;
+    diceFreeDate?: string;
+    opExploreSteps?: number;
+    bigMomCandies?: number;
+    lobbyTheme?: 'SUNNY_BEACH' | 'ONIGASHIMA_MOD';
+    welcomeCaptainClaimed?: boolean;
   };
   mails: MailMessage[];
   dispatchQuests: DispatchBountyQuest[];
@@ -771,6 +841,10 @@ export interface BattleUnit {
   extraIgnoreDefPct?: number;
   openingShieldMaxHpPct?: number;
   healPowerBonusPct?: number;
+  soulLinked?: boolean;
+  lowHpBurstUsed?: boolean;
+  allyReviveUsed?: boolean;
+  markStacks?: number;
   isBoss?: boolean;
   statuses: ActiveStatusInstance[];
   statsRecord: {

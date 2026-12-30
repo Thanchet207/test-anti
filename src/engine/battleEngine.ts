@@ -2,7 +2,13 @@ import { CLASS_META, doesFactionCounter, getHeroMap } from '../data/heroes';
 import { PET_MAP } from '../data/pets';
 import { WARSHIP_MAP } from '../data/ships';
 import { SKIN_MAP } from '../data/skins';
-import { resolveEffectiveSoulRefineLevel, STATUS_EFFECT_META } from './skillBuilder';
+import {
+  collectHeroPassiveMechanics,
+  getHeroBasicAttackSkill,
+  getHeroUltimateSkill,
+  resolveEffectiveSoulRefineLevel,
+  STATUS_EFFECT_META,
+} from './skillBuilder';
 import { computeHeroStats, evaluateTeamAura } from './stats';
 import type {
   BattleActionEvent,
@@ -174,6 +180,40 @@ export function createInitialBattleState(
   }
 
   const allUnits = [...clonedAllies, ...clonedEnemies];
+  const initHeroMap = getHeroMap(customHeroes);
+  for (const u of allUnits) {
+    if (u.hp <= 0) continue;
+    const mech = collectHeroPassiveMechanics(initHeroMap[u.heroId]);
+    const sameSide = allUnits.filter((x) => x.side === u.side && x.hp > 0);
+    const oppSide = allUnits.filter((x) => x.side !== u.side && x.hp > 0);
+
+    if (mech.openingTeamShieldPct && mech.openingTeamShieldPct > 0) {
+      const sh = Math.round((u.maxHp * mech.openingTeamShieldPct) / 100);
+      for (const mate of sameSide) {
+        mate.shield += sh;
+      }
+    }
+    if (mech.openingEnemySpdDown && mech.openingEnemySpdDown > 0) {
+      const spdDrop = Math.min(45, mech.openingEnemySpdDown);
+      for (const foe of oppSide) {
+        foe.spd = Math.max(40, foe.spd - spdDrop);
+        addOrRefreshStatus(foe, 'DEF_DOWN', 2, 18);
+      }
+    }
+    if (mech.openingEnemyVulnerable && oppSide.length > 0) {
+      const topFoe = [...oppSide].sort((a, b) => b.atk - a.atk)[0];
+      if (topFoe) addOrRefreshStatus(topFoe, 'VULNERABLE', 2, 35);
+    }
+    if (mech.soulLinkAllies && mech.soulLinkAllies > 0) {
+      u.soulLinked = true;
+      const mates = [...sameSide]
+        .filter((x) => x.uid !== u.uid)
+        .sort((a, b) => b.atk - a.atk)
+        .slice(0, mech.soulLinkAllies);
+      for (const m of mates) m.soulLinked = true;
+    }
+  }
+
   const turnQueue = computeRoundTurnOrder(allUnits);
   const noAllies = allUnits.filter((u) => u.side === 'ALLY' && u.hp > 0).length === 0;
 
@@ -291,14 +331,49 @@ function selectModularTargets(
 function triggerDeathObservers(
   deadUnit: BattleUnit,
   state: LiveBattleState,
-  mkPopup: (uid: string, txt: string, kind: FloatingPopup['kind']) => void
+  mkPopup: (uid: string, txt: string, kind: FloatingPopup['kind']) => void,
+  heroMap?: Record<string, HeroTemplate>
 ): void {
-  // Imu-sama passive: Steal 10% ATK whenever any unit dies on the battlefield!
+  const deadMech = heroMap ? collectHeroPassiveMechanics(heroMap[deadUnit.heroId]) : {};
+  // On-Death Explosion (Magellan Hồn Nộ / Caesar Shinokuni / Ace Tàn Hỏa)
+  if (deadMech.onDeathExplosionStatus) {
+    const stType = deadMech.onDeathExplosionStatus;
+    for (const foe of state.units) {
+      if (foe.side !== deadUnit.side && foe.hp > 0) {
+        addOrRefreshStatus(foe, stType, 2, 28);
+        mkPopup(foe.uid, `HỒN NỘ ${STATUS_EFFECT_META[stType].short}!`, 'STATUS');
+      }
+    }
+  }
+
   for (const u of state.units) {
-    if (u.hp > 0 && u.stealAtkOnDeathPct > 0 && u.uid !== deadUnit.uid) {
+    if (u.hp <= 0 || u.uid === deadUnit.uid) continue;
+    // Imu-sama passive: Steal ATK whenever any unit dies
+    if (u.stealAtkOnDeathPct > 0) {
       const stolen = Math.max(15, Math.round((deadUnit.atk * u.stealAtkOnDeathPct) / 100));
       u.atk += stolen;
       mkPopup(u.uid, `HÚT +${stolen} ATK!`, 'STATUS');
+    }
+    if (u.side === deadUnit.side && heroMap) {
+      const uMech = collectHeroPassiveMechanics(heroMap[u.heroId]);
+      if (uMech.onAllyDeathAtkAndRage && uMech.onAllyDeathAtkAndRage > 0) {
+        addOrRefreshStatus(u, 'ATK_UP', 3, uMech.onAllyDeathAtkAndRage);
+        u.rage = Math.min(100, u.rage + 35);
+        mkPopup(u.uid, `BÁO THÙ +${uMech.onAllyDeathAtkAndRage}% CÔNG!`, 'STATUS');
+      }
+      if (
+        uMech.reviveAllyOncePct &&
+        uMech.reviveAllyOncePct > 0 &&
+        !u.allyReviveUsed &&
+        deadUnit.hp <= 0 &&
+        !hasStatus(deadUnit, 'NO_REVIVE')
+      ) {
+        u.allyReviveUsed = true;
+        deadUnit.hp = Math.max(1, Math.round((deadUnit.maxHp * uMech.reviveAllyOncePct) / 100));
+        deadUnit.rage = 50;
+        deadUnit.statuses = [];
+        mkPopup(deadUnit.uid, `TÁI SINH (${uMech.reviveAllyOncePct}% HP)!`, 'HEAL');
+      }
     }
   }
 }
@@ -309,7 +384,8 @@ function applyDamageToUnit(
   actor: BattleUnit | null,
   state: LiveBattleState,
   mkPopup: (uid: string, txt: string, kind: FloatingPopup['kind']) => void,
-  opts?: { pierceImmortal?: boolean; ignoreDmgRed?: boolean }
+  opts?: { pierceImmortal?: boolean; ignoreDmgRed?: boolean; isSharedLink?: boolean },
+  heroMap?: Record<string, HeroTemplate>
 ): number {
   if (target.hp <= 0) return 0;
 
@@ -321,7 +397,29 @@ function applyDamageToUnit(
   // Vulnerable (+35% damage taken from Gunko / Buggy Bounty mark)
   const vulnMult = hasStatus(target, 'VULNERABLE') ? 1.35 : 1;
   const effDmgRed = opts?.ignoreDmgRed ? 0 : target.dmgRedPct;
-  const dmg = Math.max(12, Math.round(rawDmg * vulnMult * (1 - effDmgRed / 100)));
+  let dmg = Math.max(12, Math.round(rawDmg * vulnMult * (1 - effDmgRed / 100)));
+
+  // Soul Link Damage Sharing (S-Snake / Law / Vegapunk): diverts 30% of direct hit across healthy linked allies
+  if (target.soulLinked && actor && !opts?.isSharedLink && dmg > 45) {
+    const linkedMates = state.units.filter(
+      (u) =>
+        u.side === target.side &&
+        u.uid !== target.uid &&
+        u.hp > 0 &&
+        u.soulLinked &&
+        u.hp / u.maxHp > 0.35
+    );
+    if (linkedMates.length > 0) {
+      const sharedTotal = Math.round(dmg * 0.3);
+      dmg -= sharedTotal;
+      const eachShare = Math.max(8, Math.round(sharedTotal / linkedMates.length));
+      for (const mate of linkedMates) {
+        mate.hp = Math.max(1, mate.hp - eachShare);
+        mkPopup(mate.uid, `LIÊN KẾT -${eachShare.toLocaleString('vi-VN')}`, 'SHIELD');
+      }
+    }
+  }
+
   let remaining = dmg;
 
   if (target.shield > 0) {
@@ -330,19 +428,29 @@ function applyDamageToUnit(
     remaining -= absorbed;
   }
 
+  const tMech = heroMap ? collectHeroPassiveMechanics(heroMap[target.heroId]) : {};
+
   if (target.hp - remaining <= 0) {
     const hasE5Undying =
       target.stars >= 15 && (target.eTalents?.[5] ?? 0) === 0 && !target.undyingTriggered;
+    const passiveUndyingRounds = !target.undyingTriggered
+      ? (tMech.cheatDeathUndyingRounds ?? 0)
+      : 0;
 
-    // 1. Pet U Linh Mã Guardian Shield (miễn 1 đòn chí tử cho chủ lực ATK cao nhất)
+    // 1. Pet Guardian Shield (miễn 1 đòn chí tử cho chủ lực ATK cao nhất)
     if (target.petGuardianShield) {
       target.petGuardianShield = false;
       target.hp = Math.max(1, Math.round(target.maxHp * 0.25));
       target.shield += Math.round(target.maxHp * 0.2);
-      mkPopup(target.uid, 'U LINH MÃ HỘ CHỦ!', 'SHIELD');
+      mkPopup(target.uid, 'THÚ CƯNG HỘ CHỦ!', 'SHIELD');
     } else if (!opts?.pierceImmortal && hasStatus(target, 'UNDYING')) {
       target.hp = 1;
       mkPopup(target.uid, 'BẤT TỬ (1 HP)!', 'STATUS');
+    } else if (!opts?.pierceImmortal && passiveUndyingRounds > 0) {
+      target.undyingTriggered = true;
+      target.hp = Math.max(1, Math.round(target.maxHp * 0.24));
+      addOrRefreshStatus(target, 'UNDYING', passiveUndyingRounds, 1);
+      mkPopup(target.uid, 'MIỄN TỬ BẤT TỬ!', 'HEAL');
     } else if (!opts?.pierceImmortal && hasE5Undying) {
       target.undyingTriggered = true;
       const bounceHeal = Math.round(target.maxHp * 0.3);
@@ -354,11 +462,10 @@ function applyDamageToUnit(
       !target.selfRevivedUsed &&
       !hasStatus(target, 'NO_REVIVE')
     ) {
-      // Saturn Gyuki self-regeneration once per battle
       target.selfRevivedUsed = true;
       target.hp = Math.max(1, Math.round((target.maxHp * target.reviveSelfOncePct) / 100));
       target.statuses = [];
-      mkPopup(target.uid, 'TÁI SINH GYUKI!', 'HEAL');
+      mkPopup(target.uid, 'TÁI SINH BẤT DIỆT!', 'HEAL');
     } else {
       target.hp = 0;
       if (actor) {
@@ -368,10 +475,26 @@ function applyDamageToUnit(
           mkPopup(actor.uid, `+${actor.killRageGain} NỘ HẠ GỤC!`, 'STATUS');
         }
       }
-      triggerDeathObservers(target, state, mkPopup);
+      triggerDeathObservers(target, state, mkPopup, heroMap);
     }
   } else {
     target.hp -= remaining;
+
+    // Low-HP <50% Emergency Cleanse & Rage Burst (Kuma Quả Đệm Thịt / Zoro Tam Kiếm Phái / Urouge Cuồng Hóa)
+    if (
+      target.hp > 0 &&
+      target.hp < target.maxHp * 0.5 &&
+      !target.lowHpBurstUsed &&
+      tMech.lowHpBurstRageAndCleanse
+    ) {
+      target.lowHpBurstUsed = true;
+      target.statuses = target.statuses.filter(
+        (s) => STATUS_EFFECT_META[s.type]?.isBuff || s.unpurgable
+      );
+      target.rage = Math.min(100, target.rage + 60);
+      addOrRefreshStatus(target, 'ATK_UP', 2, 25);
+      mkPopup(target.uid, 'BÙNG NỔ <50% HP +60 NỘ!', 'STATUS');
+    }
 
     // Garp & Koby emergency Super Shield when dropping below 50% HP!
     if (
@@ -385,6 +508,23 @@ function applyDamageToUnit(
       target.shield += superSh;
       addOrRefreshStatus(target, 'SUPER_SHIELD', 2, 35);
       mkPopup(target.uid, 'GIÁP SIÊU HẢI QUÂN!', 'SHIELD');
+    }
+
+    // On-Hit Passive Heal & Reactive Status (Chopper Hồi Phục / Magellan Giáp Độc / Ace Hỏa Thể)
+    if (actor && target.hp > 0) {
+      if (tMech.onHitHealMaxHpPct && tMech.onHitHealMaxHpPct > 0 && target.hp < target.maxHp) {
+        const hVal = Math.max(20, Math.round((target.maxHp * tMech.onHitHealMaxHpPct) / 100));
+        target.hp = Math.min(target.maxHp, target.hp + hVal);
+        target.statsRecord.healingDone += hVal;
+        mkPopup(target.uid, `HỒI PHỤC +${hVal.toLocaleString('vi-VN')}`, 'HEAL');
+      }
+      if (tMech.onHitInflictStatus && actor.hp > 0 && Math.random() < 0.55) {
+        const st = tMech.onHitInflictStatus;
+        if (!(STATUS_EFFECT_META[st].isControl && Math.random() * 100 < actor.ccImmunePct)) {
+          addOrRefreshStatus(actor, st, 2, 22);
+          mkPopup(actor.uid, `PHẢN ${STATUS_EFFECT_META[st].short}!`, 'STATUS');
+        }
+      }
     }
   }
 
@@ -462,6 +602,39 @@ function fireOpeningPetAction(state: LiveBattleState): BattleActionEvent | null 
       targetUids.push(topAlly.uid);
       mkPopup(topAlly.uid, '+30 NỘ & HỘ CHỦ!', 'SHIELD');
     }
+  } else if (pet.id === 'blue_dragon') {
+    skillName = 'Thanh Long Hỏa Vân: Tăng Công & Lôi Hỏa';
+    for (const a of livingAllies) {
+      a.rage = Math.min(100, a.rage + 20);
+      addOrRefreshStatus(a, 'ATK_UP', 2, 20);
+      targetUids.push(a.uid);
+    }
+    if (livingAllies[0]) {
+      mkPopup(livingAllies[0].uid, 'THANH LONG +20% CÔNG & +20 NỘ!', 'STATUS');
+    }
+    for (const e of livingEnemies) {
+      addOrRefreshStatus(e, 'BURN', 2, Math.round(e.maxHp * 0.05));
+      targetUids.push(e.uid);
+    }
+    if (livingEnemies[0]) {
+      mkPopup(livingEnemies[0].uid, 'HỎA VÂN THIÊU ĐỐT!', 'STATUS');
+    }
+  } else if (pet.id === 'ca_sau_chuoi') {
+    skillName = 'Cá Sấu Chuối Hộ Chủ: Khiên Cát Bất Tử';
+    const topAlly = [...livingAllies].sort((a, b) => b.atk - a.atk)[0];
+    if (topAlly) {
+      const sandSh = Math.round(topAlly.maxHp * (0.22 + state.allyPetLevel * 0.008));
+      topAlly.shield += sandSh;
+      addOrRefreshStatus(topAlly, 'UNDYING', 1, 1);
+      topAlly.petGuardianShield = true;
+      targetUids.push(topAlly.uid);
+      mkPopup(topAlly.uid, 'BẤT TỬ + KHIÊN CÁT!', 'SHIELD');
+    }
+    for (const e of livingEnemies.filter((u) => u.slotIndex < 2)) {
+      addOrRefreshStatus(e, 'DEF_DOWN', 2, 20);
+      targetUids.push(e.uid);
+      mkPopup(e.uid, '-20% GIÁP!', 'STATUS');
+    }
   } else if (pet.id === 'laboon_chien_giap') {
     skillName = 'Kình Ngư Hộ Giáp Tuyến Đầu';
     const frontAllies = livingAllies.filter((a) => a.slotIndex < 2);
@@ -494,17 +667,26 @@ function fireOpeningPetAction(state: LiveBattleState): BattleActionEvent | null 
     actorHeroId: livingAllies[0]?.heroId ?? 'luffy_snakeman',
     actorFaction: 'MINH_MAN',
     actorClass: 'CHI_HUY',
-    isUltimate: pet.id === 'u_linh_ma',
+    isUltimate: pet.id === 'u_linh_ma' || pet.id === 'blue_dragon',
     isPet: true,
     petId: pet.id,
     skillName,
     cutInSubtitle: pet.openingDesc,
-    vfx: pet.id === 'u_linh_ma' ? 'CONQUEROR_BLAST' : pet.id === 'laboon_chien_giap' ? 'TSUNAMI' : 'HEAL_AURA',
+    vfx:
+      pet.id === 'u_linh_ma'
+        ? 'CONQUEROR_BLAST'
+        : pet.id === 'blue_dragon'
+          ? 'MAGMA_FIRE'
+          : pet.id === 'ca_sau_chuoi'
+            ? 'TORNADO'
+            : pet.id === 'laboon_chien_giap'
+              ? 'TSUNAMI'
+              : 'HEAL_AURA',
     isMelee: false,
     targetUids,
     popups,
     hasCrit: false,
-    isHeal: pet.id !== 'u_linh_ma',
+    isHeal: pet.id !== 'u_linh_ma' && pet.id !== 'blue_dragon',
     logText,
   };
 }
@@ -534,6 +716,38 @@ function fireWarshipAction(state: LiveBattleState): BattleActionEvent {
       ally.shield += Math.round(ally.maxHp * 0.1);
       targetUids.push(ally.uid);
       mkPopup(ally.uid, `+${heal.toLocaleString('vi-VN')}`, 'HEAL');
+    }
+  } else if (ship.effectType === 'ROOM_CLEANSE_HEAL') {
+    const negTypes = new Set([
+      'STUN',
+      'FREEZE',
+      'PETRIFY',
+      'SILENCE',
+      'BURN',
+      'POISON',
+      'BLEED',
+      'DEF_DOWN',
+      'ATK_DOWN',
+      'VULNERABLE',
+    ]);
+    for (const ally of livingAllies) {
+      ally.statuses = ally.statuses.filter((s) => s.unpurgable || !negTypes.has(s.type));
+      const heal = Math.round((ally.maxHp * powerPct) / 100);
+      ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+      addOrRefreshStatus(ally, 'ATK_UP', 2, 20);
+      targetUids.push(ally.uid);
+      mkPopup(ally.uid, `ROOM +${heal.toLocaleString('vi-VN')}`, 'HEAL');
+    }
+  } else if (ship.effectType === 'RAIGO_LIGHTNING_STUN') {
+    for (const enemy of livingEnemies) {
+      const raw = Math.min(enemy.maxHp * 0.28, (enemy.maxHp * powerPct) / 100);
+      const dealt = applyDamageToUnit(enemy, raw, null, state, mkPopup);
+      targetUids.push(enemy.uid);
+      mkPopup(enemy.uid, `RAIGO -${dealt.toLocaleString('vi-VN')}`, 'TRUE_DMG');
+      if (Math.random() < 0.4) {
+        addOrRefreshStatus(enemy, 'STUN', 1, 1);
+        mkPopup(enemy.uid, 'TÊ LIỆT LÔI!', 'STATUS');
+      }
     }
   } else if (ship.effectType === 'TRUE_DMG_AND_SPD') {
     for (const enemy of livingEnemies) {
@@ -569,6 +783,35 @@ function fireWarshipAction(state: LiveBattleState): BattleActionEvent {
         addOrRefreshStatus(enemy, 'STUN', 1, 1);
         mkPopup(enemy.uid, 'CHOÁNG HAKI!', 'STATUS');
       }
+    }
+  } else if (ship.effectType === 'CHARM_HEAL_SHIELD') {
+    for (const ally of livingAllies) {
+      const heal = Math.round((ally.maxHp * powerPct) / 100);
+      ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+      ally.shield += Math.round(ally.maxHp * 0.14);
+      targetUids.push(ally.uid);
+      mkPopup(ally.uid, `XÀ NỮ +${heal.toLocaleString('vi-VN')}`, 'HEAL');
+    }
+    for (const enemy of livingEnemies.slice(0, 3)) {
+      if (Math.random() < 0.48) {
+        addOrRefreshStatus(enemy, 'PETRIFY', 1, 1);
+        targetUids.push(enemy.uid);
+        mkPopup(enemy.uid, 'MÊ HOẶC HÓA ĐÁ!', 'STATUS');
+      }
+    }
+  } else if (ship.effectType === 'GERMA_TECH_BARRIER') {
+    for (const ally of livingAllies) {
+      const sh = Math.round(ally.maxHp * 0.2);
+      ally.shield += sh;
+      addOrRefreshStatus(ally, 'SPD_UP', 2, 20);
+      targetUids.push(ally.uid);
+      mkPopup(ally.uid, `GIÁP GERMA +${sh.toLocaleString('vi-VN')}`, 'SHIELD');
+    }
+    for (const enemy of livingEnemies) {
+      const raw = Math.min(enemy.maxHp * 0.24, (enemy.maxHp * powerPct) / 100);
+      const dealt = applyDamageToUnit(enemy, raw, null, state, mkPopup);
+      targetUids.push(enemy.uid);
+      mkPopup(enemy.uid, `PHÁO KHOA HỌC -${dealt.toLocaleString('vi-VN')}`, 'TRUE_DMG');
     }
   } else {
     for (const enemy of livingEnemies) {
@@ -606,7 +849,7 @@ function fireWarshipAction(state: LiveBattleState): BattleActionEvent {
     targetUids,
     popups,
     hasCrit: false,
-    isHeal: ship.effectType === 'HEAL_AND_DEF',
+    isHeal: ship.effectType === 'HEAL_AND_DEF' || ship.effectType === 'CHARM_HEAL_SHIELD',
     logText,
   };
 }
@@ -652,6 +895,25 @@ export function stepBattleAction(
   let actor: BattleUnit | undefined;
   while (!actor) {
     if (state.turnQueue.length === 0) {
+      // End-of-Round AoE Passive Pulses before advancing round
+      const noopPopup = () => {};
+      for (const u of state.units) {
+        if (u.hp <= 0) continue;
+        const eorMech = collectHeroPassiveMechanics(heroMap[u.heroId]);
+        if (eorMech.endOfRoundAoEPct && eorMech.endOfRoundAoEPct > 0) {
+          const pulseRaw = Math.round((u.atk * eorMech.endOfRoundAoEPct) / 100);
+          for (const foe of state.units) {
+            if (foe.side !== u.side && foe.hp > 0) {
+              applyDamageToUnit(foe, pulseRaw, u, state, noopPopup, undefined, heroMap);
+            }
+          }
+        }
+      }
+      checkBattleFinished(state);
+      if (state.finished) {
+        return { nextState: state, event: null };
+      }
+
       state.round += 1;
       if (state.round > MAX_BATTLE_ROUNDS) {
         checkBattleFinished(state);
@@ -801,22 +1063,41 @@ export function stepBattleAction(
     }
   }
 
-  // Luffy & Bonney passive cleanse on turn start
-  if (actor.heroId === 'luffy_bonney') {
+  const tpl = heroMap[actor.heroId];
+  const actorMech = collectHeroPassiveMechanics(tpl);
+
+  // Turn-Start Cleanse & Stacking Mark (Luffy & Bonney / S-Snake Thế Hệ Mới / Kaido / Katakuri)
+  if (actor.heroId === 'luffy_bonney' || actorMech.turnStartCleanseSelf) {
+    const beforeCount = actor.statuses.length;
     actor.statuses = actor.statuses.filter(
       (s) => STATUS_EFFECT_META[s.type]?.isBuff || s.unpurgable
     );
+    if (actor.statuses.length < beforeCount) {
+      mkPopup(actor.uid, 'THANH TẨY!', 'STATUS');
+    }
   }
 
-  const tpl = heroMap[actor.heroId];
+  if (actorMech.stackingAtkPerTurnPct && (actor.markStacks ?? 0) < 6) {
+    actor.markStacks = (actor.markStacks ?? 0) + 1;
+    actor.atk = Math.round(actor.atk * (1 + actorMech.stackingAtkPerTurnPct / 100));
+    actor.extraIgnoreDefPct = Math.min(85, (actor.extraIgnoreDefPct ?? 0) + 5);
+    mkPopup(actor.uid, `ẤN CHÚ TẦNG ${actor.markStacks}!`, 'STATUS');
+  }
+
   const isSilenced = hasStatus(actor, 'SILENCE');
   const canCastUltimate = actor.rage >= 100 && !isSilenced;
-  const skill: ModularSkillConfig = canCastUltimate ? tpl.skills[1] : tpl.skills[0];
+  const skill: ModularSkillConfig = canCastUltimate
+    ? getHeroUltimateSkill(tpl)
+    : getHeroBasicAttackSkill(tpl);
 
   if (canCastUltimate) {
     actor.rage = 0;
   } else {
-    actor.rage = Math.min(100, actor.rage + 35);
+    const bonusSelfRage = skill.basicAttack?.selfRageGain ?? 0;
+    actor.rage = Math.min(100, actor.rage + 35 + bonusSelfRage);
+    if (bonusSelfRage > 0) {
+      mkPopup(actor.uid, `+${bonusSelfRage} NỘ ĐÁNH THƯỜNG!`, 'STATUS');
+    }
     if (isSilenced && actor.rage >= 100) {
       mkPopup(actor.uid, 'CÂM LẶNG!', 'STATUS');
     }
@@ -983,7 +1264,7 @@ export function stepBattleAction(
         rawDmg = Math.round(
           ((effectiveAtk * effectivePowerPct) / 100) *
             mitigation *
-            (isCounter ? 1.25 : 1) *
+            (isCounter ? 1.3 : 1) *
             (isCrit ? 1.55 : 1) *
             (hadShieldBroken ? 1.3 : 1) *
             executeMult *
@@ -1011,10 +1292,18 @@ export function stepBattleAction(
         mkPopup(kumaProtector.uid, 'KUMA ĐỠ ĐÒN!', 'SHIELD');
       }
 
-      const dealt = applyDamageToUnit(actualRecipient, rawDmg, actor, state, mkPopup, {
-        pierceImmortal: effectivePierceImmortal,
-        ignoreDmgRed: actorIgnoresDmgRed,
-      });
+      const dealt = applyDamageToUnit(
+        actualRecipient,
+        rawDmg,
+        actor,
+        state,
+        mkPopup,
+        {
+          pierceImmortal: effectivePierceImmortal,
+          ignoreDmgRed: actorIgnoresDmgRed,
+        },
+        heroMap
+      );
       totalAmount += dealt;
       if (actualRecipient.hp <= 0) killedSomeone = true;
 
@@ -1046,7 +1335,9 @@ export function stepBattleAction(
             Math.round((dealt * skill.splashPct) / 100),
             actor,
             state,
-            mkPopup
+            mkPopup,
+            undefined,
+            heroMap
           );
           if (spDmg > 0) mkPopup(stTarget.uid, `Lan -${spDmg.toLocaleString('vi-VN')}`, 'NORMAL');
         }
@@ -1064,7 +1355,8 @@ export function stepBattleAction(
           actor,
           state,
           mkPopup,
-          { pierceImmortal: effectivePierceImmortal }
+          { pierceImmortal: effectivePierceImmortal },
+          heroMap
         );
         totalAmount += pDmg;
         if (actualRecipient.hp <= 0) killedSomeone = true;
@@ -1088,9 +1380,30 @@ export function stepBattleAction(
         Math.random() * 100 < actualRecipient.counterChancePct
       ) {
         const counterRaw = Math.round(actualRecipient.atk * 0.88);
-        const cDealt = applyDamageToUnit(actor, counterRaw, actualRecipient, state, mkPopup);
+        const cDealt = applyDamageToUnit(
+          actor,
+          counterRaw,
+          actualRecipient,
+          state,
+          mkPopup,
+          undefined,
+          heroMap
+        );
         if (cDealt > 0)
           mkPopup(actor.uid, `Phản đòn -${cDealt.toLocaleString('vi-VN')}`, 'COUNTER');
+      }
+    }
+
+    // Basic Attack Team Heal Passive (S-Snake Gen Nữ Hoàng / Kuma / Marco)
+    if (!canCastUltimate && skill.basicAttack?.healAlliesMaxHpPct && actor.hp > 0) {
+      const pct = skill.basicAttack.healAlliesMaxHpPct;
+      for (const mate of state.units) {
+        if (mate.side === actor.side && mate.hp > 0 && mate.hp < mate.maxHp) {
+          const hVal = Math.max(20, Math.round((mate.maxHp * pct) / 100));
+          mate.hp = Math.min(mate.maxHp, mate.hp + hVal);
+          actor.statsRecord.healingDone += hVal;
+          mkPopup(mate.uid, `+${hVal.toLocaleString('vi-VN')}`, 'HEAL');
+        }
       }
     }
 
@@ -1102,26 +1415,60 @@ export function stepBattleAction(
       mkPopup(actor.uid, `NUỐT +${wormHeal.toLocaleString('vi-VN')}`, 'HEAL');
     }
 
-    // Shanks Red Kamusari Pursuit on Kill!
-    if (actor.heroId === 'shanks_red' && canCastUltimate && killedSomeone) {
+    // Modular On-Kill Pursuit (Shanks Red / Roger / Mihawk / Zoro KoH / Lucci / Rocks)
+    const onKillPct =
+      actor.heroId === 'shanks_red' && canCastUltimate
+        ? Math.max(240, actorMech.onKillPursuitPct ?? 0)
+        : (actorMech.onKillPursuitPct ?? 0);
+    if (onKillPct > 0 && killedSomeone) {
       const nextPrey = [...state.units]
         .filter((u) => u.side !== actor!.side && u.hp > 0)
         .sort((a, b) => b.atk - a.atk)[0];
       if (nextPrey) {
-        const kamusariBonus = applyDamageToUnit(
+        const pursuitBonus = applyDamageToUnit(
           nextPrey,
-          Math.round(effectiveAtk * 2.4),
+          Math.round((effectiveAtk * onKillPct) / 100),
           actor,
           state,
           mkPopup,
-          { pierceImmortal: true }
+          { pierceImmortal: effectivePierceImmortal },
+          heroMap
         );
-        totalAmount += kamusariBonus;
+        totalAmount += pursuitBonus;
         mkPopup(
           nextPrey.uid,
-          `THẦN TỊ TRUY KÍCH -${kamusariBonus.toLocaleString('vi-VN')}!`,
+          `TRUY SÁT -${pursuitBonus.toLocaleString('vi-VN')}!`,
           'CRIT'
         );
+      }
+    }
+
+    // Ally Assist Strike ("ĐÁNH KÉ") when an ally casts Ultimate!
+    if (canCastUltimate) {
+      const prey = state.units.find((u) => u.side !== actor!.side && u.hp > 0);
+      if (prey) {
+        for (const mate of state.units) {
+          if (mate.side !== actor.side || mate.uid === actor.uid || mate.hp <= 0) continue;
+          const mMech = collectHeroPassiveMechanics(heroMap[mate.heroId]);
+          if (
+            mMech.assistChancePct &&
+            mMech.assistChancePct > 0 &&
+            Math.random() * 100 < mMech.assistChancePct
+          ) {
+            const assistDmg = applyDamageToUnit(
+              prey,
+              Math.round(mate.atk * 1.25),
+              mate,
+              state,
+              mkPopup,
+              undefined,
+              heroMap
+            );
+            totalAmount += assistDmg;
+            mkPopup(prey.uid, `${mate.name.split(' (')[0]} ĐÁNH KÉ -${assistDmg.toLocaleString('vi-VN')}!`, 'COUNTER');
+            break;
+          }
+        }
       }
     }
 
