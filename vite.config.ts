@@ -7,5 +7,11 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    fs: {
+      strict: false,
+    },
+    watch: {
+      ignored: ['**/apk_inspect/**', '**/android/**'],
+    },
   },
 });

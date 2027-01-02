@@ -48,7 +48,9 @@ import {
   WarshipsAndPetsModal,
   type LobbyEventModalType,
 } from './LobbyModals';
+import { APK_CANONICAL_UI, APK_SPINE_SETS } from '../data/apkAssetManifest';
 import { FactionIcon, PirateAvatar, PirateSprite2D } from './PirateAvatar';
+import { Spine2DCanvas } from './Spine2DCanvas';
 
 function formatCompact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
@@ -197,6 +199,13 @@ export const HarborTab: React.FC<HarborTabProps> = ({
             background: 'linear-gradient(180deg, #2596ff 0%, #63c5ff 62%, #b5ecff 100%)',
           }}
         />
+        {!isOnigashima && APK_CANONICAL_UI.lobbyBeachBg && (
+          <img
+            src={APK_CANONICAL_UI.lobbyBeachBg}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover opacity-40 mix-blend-overlay pointer-events-none select-none"
+          />
+        )}
 
         {/* Drifting Fluffy Clouds */}
         <svg
@@ -249,6 +258,16 @@ export const HarborTab: React.FC<HarborTabProps> = ({
               'linear-gradient(180deg, #fde68a 0%, #f7cb66 36%, #e7ae45 82%, #cf8f2a 100%)',
           }}
         />
+
+        {/* LIVE SPINE 2D JOLLY ROGER BLACK FLAG FROM THTDC APK (WITH AUTOMATIC FALLBACK) */}
+        {(() => {
+          const flagTriplet = APK_SPINE_SETS.find((s) => s.id.includes('blackflag'));
+          return flagTriplet ? (
+            <div className="absolute right-[10%] bottom-[38%] pointer-events-none opacity-95">
+              <Spine2DCanvas triplet={flagTriplet} width={96} height={106} />
+            </div>
+          ) : null;
+        })()}
 
         {/* LEFT LANDMARK: DOCKED THOUSAND SUNNY SHIP */}
         <svg
@@ -773,7 +792,15 @@ export const HarborTab: React.FC<HarborTabProps> = ({
             }}
             className="pointer-events-auto cursor-pointer touch-manipulation px-3 py-1.5 rounded-xl htht-home2-nav-btn flex items-center gap-1.5 hover:brightness-110 active:translate-y-[1px] transition"
           >
-            <ShoppingBag className="w-4 h-4 text-amber-300 pointer-events-none" />
+            {APK_CANONICAL_UI.navBtnShop ? (
+              <img
+                src={APK_CANONICAL_UI.navBtnShop}
+                alt=""
+                className="w-5 h-5 object-contain pointer-events-none"
+              />
+            ) : (
+              <ShoppingBag className="w-4 h-4 text-amber-300 pointer-events-none" />
+            )}
             <span className="pointer-events-none text-[11px] font-black htht-stroke-text">
               Cửa hàng
             </span>
@@ -789,7 +816,15 @@ export const HarborTab: React.FC<HarborTabProps> = ({
             }}
             className="pointer-events-auto cursor-pointer touch-manipulation px-3 py-1.5 rounded-xl htht-home2-nav-btn flex items-center gap-1.5 hover:brightness-110 active:translate-y-[1px] transition"
           >
-            <Anchor className="w-4 h-4 text-cyan-300 pointer-events-none" />
+            {APK_CANONICAL_UI.navBtnWorld ? (
+              <img
+                src={APK_CANONICAL_UI.navBtnWorld}
+                alt=""
+                className="w-5 h-5 object-contain pointer-events-none"
+              />
+            ) : (
+              <Anchor className="w-4 h-4 text-cyan-300 pointer-events-none" />
+            )}
             <span className="pointer-events-none text-[11px] font-black htht-stroke-text">
               Chiến hạm
             </span>
@@ -844,7 +879,15 @@ export const HarborTab: React.FC<HarborTabProps> = ({
               }}
               className="pointer-events-auto cursor-pointer touch-manipulation relative px-3 py-1.5 rounded-xl htht-home2-nav-btn flex items-center gap-1.5 hover:brightness-110 active:translate-y-[1px] transition"
             >
-              <Compass className="w-4 h-4 text-orange-300 pointer-events-none" />
+              {APK_CANONICAL_UI.navBtnSummon ? (
+                <img
+                  src={APK_CANONICAL_UI.navBtnSummon}
+                  alt=""
+                  className="w-5 h-5 object-contain pointer-events-none"
+                />
+              ) : (
+                <Compass className="w-4 h-4 text-orange-300 pointer-events-none" />
+              )}
               <span className="pointer-events-none text-[11px] font-black htht-stroke-text">
                 Chiêu mộ
               </span>
@@ -864,7 +907,15 @@ export const HarborTab: React.FC<HarborTabProps> = ({
             }}
             className="pointer-events-auto cursor-pointer touch-manipulation px-3 py-1.5 rounded-xl htht-home2-nav-btn flex items-center gap-1.5 hover:brightness-110 active:translate-y-[1px] transition"
           >
-            <Users className="w-4 h-4 text-emerald-300 pointer-events-none" />
+            {APK_CANONICAL_UI.navBtnHeroes ? (
+              <img
+                src={APK_CANONICAL_UI.navBtnHeroes}
+                alt=""
+                className="w-5 h-5 object-contain pointer-events-none"
+              />
+            ) : (
+              <Users className="w-4 h-4 text-emerald-300 pointer-events-none" />
+            )}
             <span className="pointer-events-none text-[11px] font-black htht-stroke-text">
               Tướng
             </span>
@@ -880,7 +931,15 @@ export const HarborTab: React.FC<HarborTabProps> = ({
             }}
             className="pointer-events-auto cursor-pointer touch-manipulation relative px-3 py-1.5 rounded-xl htht-home2-nav-btn flex items-center gap-1.5 hover:brightness-110 active:translate-y-[1px] transition"
           >
-            <Backpack className="w-4 h-4 text-yellow-300 pointer-events-none" />
+            {APK_CANONICAL_UI.navBtnBag ? (
+              <img
+                src={APK_CANONICAL_UI.navBtnBag}
+                alt=""
+                className="w-5 h-5 object-contain pointer-events-none"
+              />
+            ) : (
+              <Backpack className="w-4 h-4 text-yellow-300 pointer-events-none" />
+            )}
             <span className="pointer-events-none text-[11px] font-black htht-stroke-text">
               Túi đồ
             </span>

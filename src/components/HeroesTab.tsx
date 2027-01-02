@@ -71,9 +71,11 @@ import type {
   PetId,
   TalentBookBranch,
 } from '../types/game';
+import { APK_CANONICAL_UI } from '../data/apkAssetManifest';
 import {
   ClassIcon,
   FactionIcon,
+  NamedTreasureIcon,
   PetAvatarSvg,
   PirateAvatar,
   PirateSprite2D,
@@ -755,7 +757,7 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
                                 : 'bg-white/80 border-amber-500 text-wood-800'
                             }`}
                           >
-                            <span>{tr.iconEmoji}</span>
+                            <NamedTreasureIcon treasure={tr} size={14} />
                             <span>{tr.name}</span>
                           </button>
                         );
@@ -891,7 +893,14 @@ export const HeroesTab: React.FC<HeroesTabProps> = ({
 
                   {selectedOwned.stars < 15 ? (
                     <div className="rounded-xl htht-golden-dragon-altar p-2.5 space-y-2 text-amber-100 relative overflow-hidden">
-                      <div className="text-[10px] font-black text-amber-200 flex items-center justify-between">
+                      {APK_CANONICAL_UI.fusingDragonBg && (
+                        <img
+                          src={APK_CANONICAL_UI.fusingDragonBg}
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none select-none"
+                        />
+                      )}
+                      <div className="relative z-10 text-[10px] font-black text-amber-200 flex items-center justify-between">
                         <span>🐉 Bàn Rồng Vàng Thức Tỉnh (Chọn Phôi Lính Chì hoặc Mảnh Tướng):</span>
                         <span className="text-[9px] text-amber-300/90">Chuẩn THTDC</span>
                       </div>

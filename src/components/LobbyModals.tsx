@@ -42,8 +42,10 @@ import type {
   Rarity,
   WarshipId,
 } from '../types/game';
+import { APK_CANONICAL_UI } from '../data/apkAssetManifest';
 import {
   ChibiMannequinHero,
+  NamedTreasureIcon,
   PetAvatarSvg,
   PirateAvatar,
   RarityBadge,
@@ -536,7 +538,7 @@ export const BagFourTabModal: React.FC<{
                       >
                         <div className="flex items-center gap-2">
                           <span className="w-9 h-9 rounded-lg bg-amber-200 border border-amber-600 flex items-center justify-center text-lg">
-                            {tr.iconEmoji}
+                            <NamedTreasureIcon treasure={tr} size={26} />
                           </span>
                           <div className="min-w-0">
                             <RarityBadge rarity={tr.rarity} />
@@ -795,7 +797,14 @@ export const HeroFusionCircleModal: React.FC<{
         <div className="flex-1 min-h-0 htht-parchment p-2.5 grid grid-cols-12 gap-2.5 overflow-hidden">
           {/* Left Golden Dragon Star-Up Altar (apk_ui_06_fusing_starup) */}
           <div className="col-span-5 rounded-xl htht-golden-dragon-altar p-3 flex flex-col items-center justify-between text-center relative overflow-hidden">
-            <div className="text-[10px] font-black text-amber-200 tracking-wide">
+            {APK_CANONICAL_UI.fusingDragonBg && (
+              <img
+                src={APK_CANONICAL_UI.fusingDragonBg}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none select-none"
+              />
+            )}
+            <div className="relative z-10 text-[10px] font-black text-amber-200 tracking-wide">
               🐉 ĐÀN RỒNG VÀNG THỨC TỈNH SAO
             </div>
             <div className="w-36 h-36 rounded-full border-2 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center justify-center relative bg-amber-950/35">

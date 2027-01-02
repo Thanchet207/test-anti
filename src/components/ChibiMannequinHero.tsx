@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { APK_CANONICAL_UI } from '../data/apkAssetManifest';
 import type {
   ChibiBodyStyle,
   ChibiFaceTrait,
@@ -1342,9 +1343,20 @@ export const ToySoldierPuppetCard: React.FC<{
       >
         <div
           style={{ borderColor: auraColor }}
-          className="absolute inset-1.5 rounded-full border border-dashed opacity-55"
+          className="absolute inset-1.5 rounded-full border border-dashed opacity-55 pointer-events-none"
         />
-        <div className="w-[86%] h-[92%]">
+        {(isCrimson ? APK_CANONICAL_UI.puppetSilhouettes.star5 : APK_CANONICAL_UI.puppetSilhouettes.star4) && (
+          <img
+            src={
+              isCrimson
+                ? APK_CANONICAL_UI.puppetSilhouettes.star5
+                : APK_CANONICAL_UI.puppetSilhouettes.star4
+            }
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none select-none"
+          />
+        )}
+        <div className="relative z-10 w-[86%] h-[92%]">
           <ChibiMannequinHero
             heroId={`linh_chi_${faction}_${stars}`}
             faction={faction === 'ALL' ? 'THONG_MINH' : faction}

@@ -5,6 +5,7 @@ import {
   Copy,
   Crown,
   Database,
+  Download,
   Flame,
   Gift,
   Image,
@@ -17,6 +18,13 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import chibiMannequinRefUrl from '../assets/chibi-mannequin-ref.png';
+import {
+  APK_ASSET_GALLERY,
+  APK_HERO_AUTO_MAP,
+  APK_SPINE_SETS,
+  type ApkAssetCategory,
+  type ApkGalleryItem,
+} from '../data/apkAssetManifest';
 import {
   CLASS_META,
   FACTION_META,
@@ -54,6 +62,7 @@ import type {
   VfxPreset,
 } from '../types/game';
 import { PirateAvatar, PirateSprite2D, RarityBadge } from './PirateAvatar';
+import { Spine2DCanvas } from './Spine2DCanvas';
 
 interface AdminModalProps {
   save: GameSaveState;
@@ -127,13 +136,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [p4HpPct, setP4HpPct] = useState(30);
   const [p4CcImmune] = useState(40);
 
-  // Tab 3: Hero Art Manager State (77+ Heroes)
+  // Tab 3: Hero Art Manager State (117 Heroes + Kho Ảnh APK 1.450+ Assets)
   const [artSearch, setArtSearch] = useState('');
-  const [selectedArtHeroId, setSelectedArtHeroId] = useState<string>('imu_sama');
+  const [selectedArtHeroId, setSelectedArtHeroId] = useState<string>('luffy_gear5');
   const [urlAvatarDraft, setUrlAvatarDraft] = useState('');
   const [urlSpriteDraft, setUrlSpriteDraft] = useState('');
   const [urlCutInDraft, setUrlCutInDraft] = useState('');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [artRightMode, setArtRightMode] = useState<'HERO_LIST' | 'APK_GALLERY'>('APK_GALLERY');
+  const [apkCatFilter, setApkCatFilter] = useState<ApkAssetCategory | 'spine'>('avatars');
+  const [apkSearch, setApkSearch] = useState('');
+  const [apkAssignSlot, setApkAssignSlot] = useState<'ALL' | 'avatarUrl' | 'battleSpriteUrl' | 'cutInUrl'>('ALL');
+  const [apkPage, setApkPage] = useState(0);
 
   // Tab 4: Giftcode Creator State
   const [gcCode, setGcCode] = useState('ADMIN2026');
@@ -319,7 +333,83 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const copy = { ...artOverrides };
     delete copy[heroId];
     onUpdateArtOverrides(copy);
-    flash('Đã khôi phục đồ họa 2D SVG mặc định!');
+    setUrlAvatarDraft('');
+    setUrlSpriteDraft('');
+    setUrlCutInDraft('');
+    flash('Đã xóa gán thủ công — tự động dùng ảnh APK gốc hoặc Phôi Chibi 3D!');
+  };
+
+  const handleQuickAssignApkAsset = async (item: ApkGalleryItem) => {
+    if (!selectedArtHero) return;
+    const current = artOverrides[selectedArtHero.id] ?? {
+      heroId: selectedArtHero.id,
+      updatedAt: Date.now(),
+    };
+    const nextPatch: Partial<HeroArtOverride> =
+      apkAssignSlot === 'ALL'
+        ? item.category === 'avatars'
+          ? { avatarUrl: item.url }
+          : { avatarUrl: current.avatarUrl || item.url, battleSpriteUrl: item.url, cutInUrl: item.url }
+        : { [apkAssignSlot]: item.url };
+
+    const updated: HeroArtOverride = {
+      ...current,
+      ...nextPatch,
+      updatedAt: Date.now(),
+    };
+    await saveHeroArtOverride(updated);
+    onUpdateArtOverrides({ ...artOverrides, [selectedArtHero.id]: updated });
+    setUrlAvatarDraft(updated.avatarUrl ?? '');
+    setUrlSpriteDraft(updated.battleSpriteUrl ?? '');
+    setUrlCutInDraft(updated.cutInUrl ?? '');
+    soundEngine.playUpgrade();
+    flash(`Đã gán nhanh ảnh APK 【${item.id}】 cho ${selectedArtHero.name}!`);
+  };
+
+  const handleExportApkArtMappingJson = async (copyOnly = false) => {
+    const merged: Record<
+      string,
+      { avatarUrl?: string; battleSpriteUrl?: string; cutInUrl?: string; source: 'ADMIN' | 'APK_AUTO' }
+    > = {};
+    for (const [hid, autoArt] of Object.entries(APK_HERO_AUTO_MAP)) {
+      merged[hid] = { ...autoArt, source: 'APK_AUTO' };
+    }
+    for (const [hid, ov] of Object.entries(artOverrides)) {
+      merged[hid] = {
+        avatarUrl: ov.avatarUrl || merged[hid]?.avatarUrl,
+        battleSpriteUrl: ov.battleSpriteUrl || merged[hid]?.battleSpriteUrl,
+        cutInUrl: ov.cutInUrl || merged[hid]?.cutInUrl,
+        source: 'ADMIN',
+      };
+    }
+    const jsonText = JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        totalMappedHeroes: Object.keys(merged).length,
+        mappings: merged,
+      },
+      null,
+      2
+    );
+    if (copyOnly) {
+      try {
+        await navigator.clipboard.writeText(jsonText);
+        flash('Đã copy JSON ánh xạ ảnh APK vào Clipboard!');
+      } catch {
+        flash('Không thể copy tự động — hãy bấm Xuất File JSON.');
+      }
+      return;
+    }
+    const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'apk-hero-art-mapping.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    flash(`Đã xuất file apk-hero-art-mapping.json (${Object.keys(merged).length} tướng)!`);
   };
 
   return (
@@ -969,48 +1059,366 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             </div>
 
             <div className="col-span-7 space-y-2">
-              <input
-                type="text"
-                value={artSearch}
-                onChange={(e) => setArtSearch(e.target.value)}
-                placeholder={`Tìm kiếm trong ${allHeroes.length} tướng (VD: Imu, Emeth, Loki, Shanks)...`}
-                className="w-full rounded-xl bg-ocean-900 border border-slate-700 px-3 py-1.5 text-xs text-white select-text"
-              />
-              <div className="grid grid-cols-5 gap-1.5">
-                {allHeroes
-                  .filter((h) =>
-                    h.name.toLowerCase().includes(artSearch.toLowerCase().trim())
-                  )
-                  .map((h) => {
-                    const hasCustomArt = Boolean(artOverrides[h.id]);
-                    const isSel = h.id === selectedArtHero.id;
-                    return (
-                      <button
-                        key={h.id}
-                        onClick={() => {
-                          soundEngine.playClick();
-                          setSelectedArtHeroId(h.id);
-                          setUrlAvatarDraft(artOverrides[h.id]?.avatarUrl ?? '');
-                          setUrlSpriteDraft(artOverrides[h.id]?.battleSpriteUrl ?? '');
-                          setUrlCutInDraft(artOverrides[h.id]?.cutInUrl ?? '');
-                        }}
-                        className={`relative rounded-xl p-1.5 flex flex-col items-center border transition ${
-                          isSel
-                            ? 'bg-amber-500/25 border-amber-300'
-                            : 'bg-ocean-900/80 border-slate-800'
-                        }`}
-                      >
-                        {hasCustomArt && (
-                          <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400" />
-                        )}
-                        <PirateAvatar heroId={h.id} size={42} />
-                        <span className="mt-0.5 text-[8px] font-bold text-white truncate w-full text-center">
-                          {h.name}
-                        </span>
-                      </button>
-                    );
-                  })}
+              {/* Top Switcher: Chọn Tướng (117) <-> Kho Ảnh APK (1.450 WebP + 18 Spine) + Xuất JSON */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl ocean-panel border border-amber-400/40 p-2">
+                <div className="flex items-center gap-1">
+                  <button
+                    id="btn-admin-art-mode-apk"
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setArtRightMode('APK_GALLERY');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition ${
+                      artRightMode === 'APK_GALLERY'
+                        ? 'bg-amber-500 text-slate-950 shadow'
+                        : 'bg-ocean-950 text-slate-300 border border-slate-700'
+                    }`}
+                  >
+                    📦 Kho Ảnh APK ({APK_ASSET_GALLERY.length})
+                  </button>
+                  <button
+                    id="btn-admin-art-mode-heroes"
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setArtRightMode('HERO_LIST');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition ${
+                      artRightMode === 'HERO_LIST'
+                        ? 'bg-amber-500 text-slate-950 shadow'
+                        : 'bg-ocean-950 text-slate-300 border border-slate-700'
+                    }`}
+                  >
+                    🏴‍☠️ Chọn Tướng ({allHeroes.length})
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    id="btn-admin-copy-apk-json"
+                    type="button"
+                    onClick={() => void handleExportApkArtMappingJson(true)}
+                    className="px-2 py-1 rounded-lg bg-sky-600 text-white text-[9px] font-black flex items-center gap-1"
+                  >
+                    <Copy className="w-3 h-3" /> Copy JSON
+                  </button>
+                  <button
+                    id="btn-admin-export-apk-json"
+                    type="button"
+                    onClick={() => void handleExportApkArtMappingJson(false)}
+                    className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[9px] font-black flex items-center gap-1"
+                  >
+                    <Download className="w-3 h-3" /> Xuất JSON Cố Định
+                  </button>
+                </div>
               </div>
+
+              {/* Quick Hero Dropdown Bar so user can switch target hero without leaving Kho Ảnh APK */}
+              <div className="flex items-center gap-2 rounded-xl bg-ocean-900/90 border border-slate-700 px-2.5 py-1.5">
+                <span className="text-[10px] font-black text-amber-300 shrink-0">Đang gán cho:</span>
+                <select
+                  id="select-admin-art-hero"
+                  value={selectedArtHero.id}
+                  onChange={(e) => {
+                    const hid = e.target.value;
+                    setSelectedArtHeroId(hid);
+                    setUrlAvatarDraft(artOverrides[hid]?.avatarUrl ?? '');
+                    setUrlSpriteDraft(artOverrides[hid]?.battleSpriteUrl ?? '');
+                    setUrlCutInDraft(artOverrides[hid]?.cutInUrl ?? '');
+                  }}
+                  className="flex-1 min-w-0 rounded-lg bg-ocean-950 border border-amber-400/50 px-2 py-1 text-[11px] font-bold text-white"
+                >
+                  {allHeroes.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      [{h.rarity}] {h.name} {artOverrides[h.id] ? '★(Admin)' : APK_HERO_AUTO_MAP[h.id] ? '✔(APK)' : ''}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={apkAssignSlot}
+                  onChange={(e) =>
+                    setApkAssignSlot(
+                      e.target.value as 'ALL' | 'avatarUrl' | 'battleSpriteUrl' | 'cutInUrl'
+                    )
+                  }
+                  className="rounded-lg bg-ocean-950 border border-emerald-400/50 px-2 py-1 text-[10px] font-bold text-emerald-300 shrink-0"
+                >
+                  <option value="ALL">1 Chạm: Gán Tất Cả</option>
+                  <option value="avatarUrl">1 Chạm: Chỉ Avatar</option>
+                  <option value="battleSpriteUrl">1 Chạm: Chỉ Thân 2.5D</option>
+                  <option value="cutInUrl">1 Chạm: Chỉ Cut-in Nộ</option>
+                </select>
+              </div>
+
+              {artRightMode === 'APK_GALLERY' ? (
+                (() => {
+                  const counts = {
+                    avatars: APK_ASSET_GALLERY.filter((x) => x.category === 'avatars').length,
+                    heroes: APK_ASSET_GALLERY.filter((x) => x.category === 'heroes').length,
+                    ui: APK_ASSET_GALLERY.filter((x) => x.category === 'ui').length,
+                    spine: APK_SPINE_SETS.length,
+                  };
+                  const q = apkSearch.toLowerCase().trim();
+                  const PAGE_SIZE = 48;
+
+                  if (apkCatFilter === 'spine') {
+                    const filteredSpine = APK_SPINE_SETS.filter(
+                      (s) =>
+                        !q ||
+                        s.id.toLowerCase().includes(q) ||
+                        s.name.toLowerCase().includes(q) ||
+                        s.group.toLowerCase().includes(q)
+                    );
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              { id: 'avatars', label: `Avatars (${counts.avatars})` },
+                              { id: 'heroes', label: `Heroes (${counts.heroes})` },
+                              { id: 'ui', label: `UI (${counts.ui})` },
+                              { id: 'spine', label: `Spine 2D (${counts.spine})` },
+                            ] as const
+                          ).map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => {
+                                setApkCatFilter(cat.id);
+                                setApkPage(0);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black ${
+                                apkCatFilter === cat.id
+                                  ? 'bg-fuchsia-500 text-slate-950'
+                                  : 'bg-ocean-950 text-slate-300 border border-slate-700'
+                              }`}
+                            >
+                              {cat.label}
+                            </button>
+                          ))}
+                          <input
+                            type="text"
+                            value={apkSearch}
+                            onChange={(e) => {
+                              setApkSearch(e.target.value);
+                              setApkPage(0);
+                            }}
+                            placeholder="Tìm Spine (blackflag, ship, hero_218)..."
+                            className="flex-1 min-w-[140px] rounded-lg bg-ocean-950 border border-slate-700 px-2.5 py-1 text-[10px] text-white select-text"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          {filteredSpine.map((sp) => (
+                            <div
+                              key={sp.id}
+                              className="rounded-xl bg-ocean-900/90 border border-slate-700 p-2 flex flex-col items-center text-center gap-1"
+                            >
+                              <div className="w-20 h-20 rounded-lg bg-black/50 flex items-center justify-center overflow-hidden">
+                                <Spine2DCanvas
+                                  triplet={sp}
+                                  width={76}
+                                  height={76}
+                                  fallback={
+                                    <span className="text-[9px] text-amber-300 font-bold px-1">
+                                      Spine {sp.spineVersion} (.skel)
+                                    </span>
+                                  }
+                                />
+                              </div>
+                              <div className="text-[9px] font-black text-white truncate w-full">
+                                {sp.name}
+                              </div>
+                              <div className="text-[8px] text-fuchsia-300">
+                                v{sp.spineVersion} • {(sp.sizeBytes / 1024).toFixed(0)} KB
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const filtered = APK_ASSET_GALLERY.filter(
+                    (item) =>
+                      item.category === apkCatFilter &&
+                      (!q ||
+                        item.id.toLowerCase().includes(q) ||
+                        item.label.toLowerCase().includes(q) ||
+                        item.tags.some((t) => t.toLowerCase().includes(q)))
+                  );
+                  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+                  const safePage = Math.min(apkPage, totalPages - 1);
+                  const pageSlice = filtered.slice(
+                    safePage * PAGE_SIZE,
+                    (safePage + 1) * PAGE_SIZE
+                  );
+
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            { id: 'avatars', label: `Avatars (${counts.avatars})` },
+                            { id: 'heroes', label: `Heroes (${counts.heroes})` },
+                            { id: 'ui', label: `UI (${counts.ui})` },
+                            { id: 'spine', label: `Spine 2D (${counts.spine})` },
+                          ] as const
+                        ).map((cat) => (
+                          <button
+                            key={cat.id}
+                            id={`btn-apk-cat-${cat.id}`}
+                            type="button"
+                            onClick={() => {
+                              setApkCatFilter(cat.id);
+                              setApkPage(0);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black ${
+                              apkCatFilter === cat.id
+                                ? 'bg-amber-400 text-slate-950 shadow'
+                                : 'bg-ocean-950 text-slate-300 border border-slate-700'
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                        <input
+                          id="input-apk-gallery-search"
+                          type="text"
+                          value={apkSearch}
+                          onChange={(e) => {
+                            setApkSearch(e.target.value);
+                            setApkPage(0);
+                          }}
+                          placeholder="Tìm mã ảnh (VD: op_, luffy, zoro, boa, skill, home2)..."
+                          className="flex-1 min-w-[140px] rounded-lg bg-ocean-950 border border-slate-700 px-2.5 py-1 text-[10px] text-white select-text"
+                        />
+                      </div>
+
+                      {totalPages > 1 && (
+                        <div className="flex items-center justify-between text-[10px] text-slate-300 px-1">
+                          <span>
+                            Hiển thị {pageSlice.length}/{filtered.length} ảnh • Bấm 1 chạm để gán ngay cho{' '}
+                            <strong className="text-amber-300">{selectedArtHero.name}</strong>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={safePage <= 0}
+                              onClick={() => setApkPage((p) => Math.max(0, p - 1))}
+                              className="px-2 py-0.5 rounded bg-ocean-800 disabled:opacity-40 font-bold"
+                            >
+                              ◀ Trước
+                            </button>
+                            <span className="font-black text-amber-300">
+                              {safePage + 1}/{totalPages}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={safePage >= totalPages - 1}
+                              onClick={() => setApkPage((p) => Math.min(totalPages - 1, p + 1))}
+                              className="px-2 py-0.5 rounded bg-ocean-800 disabled:opacity-40 font-bold"
+                            >
+                              Sau ▶
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-6 gap-1.5">
+                        {pageSlice.map((item) => {
+                          const curOv = artOverrides[selectedArtHero.id];
+                          const isAssignedHere =
+                            curOv?.avatarUrl === item.url ||
+                            curOv?.battleSpriteUrl === item.url ||
+                            curOv?.cutInUrl === item.url;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              title={`${item.id} (${item.width}x${item.height}) — Bấm để gán cho ${selectedArtHero.name}`}
+                              onClick={() => void handleQuickAssignApkAsset(item)}
+                              className={`group rounded-xl p-1 flex flex-col items-center border transition active:scale-95 ${
+                                isAssignedHere
+                                  ? 'bg-emerald-500/25 border-emerald-400 ring-1 ring-emerald-300'
+                                  : 'bg-ocean-900/85 border-slate-800 hover:border-amber-400'
+                              }`}
+                            >
+                              <div className="w-12 h-12 rounded-lg bg-black/45 flex items-center justify-center overflow-hidden">
+                                <img
+                                  src={item.url}
+                                  alt={item.id}
+                                  loading="lazy"
+                                  className="max-w-full max-h-full object-contain pointer-events-none"
+                                />
+                              </div>
+                              <span className="mt-0.5 text-[8px] font-bold text-slate-200 truncate w-full text-center">
+                                {item.id}
+                              </span>
+                              <span className="text-[7px] text-amber-300/80 leading-none">
+                                {item.width}×{item.height}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={artSearch}
+                    onChange={(e) => setArtSearch(e.target.value)}
+                    placeholder={`Tìm kiếm trong ${allHeroes.length} tướng (VD: Luffy, Zoro, Hancock, Imu)...`}
+                    className="w-full rounded-xl bg-ocean-900 border border-slate-700 px-3 py-1.5 text-xs text-white select-text"
+                  />
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {allHeroes
+                      .filter((h) =>
+                        h.name.toLowerCase().includes(artSearch.toLowerCase().trim())
+                      )
+                      .map((h) => {
+                        const hasCustomArt = Boolean(artOverrides[h.id]);
+                        const hasApkAuto = Boolean(APK_HERO_AUTO_MAP[h.id]);
+                        const isSel = h.id === selectedArtHero.id;
+                        return (
+                          <button
+                            key={h.id}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playClick();
+                              setSelectedArtHeroId(h.id);
+                              setUrlAvatarDraft(artOverrides[h.id]?.avatarUrl ?? '');
+                              setUrlSpriteDraft(artOverrides[h.id]?.battleSpriteUrl ?? '');
+                              setUrlCutInDraft(artOverrides[h.id]?.cutInUrl ?? '');
+                            }}
+                            className={`relative rounded-xl p-1.5 flex flex-col items-center border transition ${
+                              isSel
+                                ? 'bg-amber-500/25 border-amber-300'
+                                : 'bg-ocean-900/80 border-slate-800'
+                            }`}
+                          >
+                            {(hasCustomArt || hasApkAuto) && (
+                              <span
+                                className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ${
+                                  hasCustomArt ? 'bg-emerald-400' : 'bg-sky-400'
+                                }`}
+                              />
+                            )}
+                            <PirateAvatar heroId={h.id} size={42} />
+                            <span className="mt-0.5 text-[8px] font-bold text-white truncate w-full text-center">
+                              {h.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

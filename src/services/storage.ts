@@ -451,7 +451,40 @@ function openArtDb(): Promise<IDBDatabase> {
   });
 }
 
+const LOCAL_ART_OVERRIDES_KEY = 'htht_apk_art_mapping_v1';
+
+function readLocalStorageArtMap(): Record<string, HeroArtOverride> {
+  try {
+    const raw = localStorage.getItem(LOCAL_ART_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, HeroArtOverride>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalStorageArtMap(map: Record<string, HeroArtOverride>): void {
+  try {
+    // Store URL/path-based mappings compactly in localStorage (skip huge base64 blobs >120KB so quota stays safe)
+    const compact: Record<string, HeroArtOverride> = {};
+    for (const [k, v] of Object.entries(map)) {
+      const approxLen =
+        (v.avatarUrl?.length ?? 0) +
+        (v.battleSpriteUrl?.length ?? 0) +
+        (v.cutInUrl?.length ?? 0);
+      if (approxLen < 120_000) {
+        compact[k] = v;
+      }
+    }
+    localStorage.setItem(LOCAL_ART_OVERRIDES_KEY, JSON.stringify(compact));
+  } catch {
+    // ignore quota
+  }
+}
+
 export async function loadAllHeroArtOverrides(): Promise<Record<string, HeroArtOverride>> {
+  const localMap = readLocalStorageArtMap();
   try {
     const db = await openArtDb();
     return await new Promise((resolve) => {
@@ -460,20 +493,23 @@ export async function loadAllHeroArtOverrides(): Promise<Record<string, HeroArtO
       const req = store.getAll();
       req.onsuccess = () => {
         const list = (req.result ?? []) as HeroArtOverride[];
-        const map: Record<string, HeroArtOverride> = {};
+        const map: Record<string, HeroArtOverride> = { ...localMap };
         for (const item of list) {
           map[item.heroId] = item;
         }
         resolve(map);
       };
-      req.onerror = () => resolve({});
+      req.onerror = () => resolve(localMap);
     });
   } catch {
-    return {};
+    return localMap;
   }
 }
 
 export async function saveHeroArtOverride(entry: HeroArtOverride): Promise<void> {
+  const nextLocal = { ...readLocalStorageArtMap(), [entry.heroId]: entry };
+  writeLocalStorageArtMap(nextLocal);
+
   try {
     const db = await openArtDb();
     await new Promise<void>((resolve) => {
@@ -498,6 +534,10 @@ export async function saveHeroArtOverride(entry: HeroArtOverride): Promise<void>
 }
 
 export async function deleteHeroArtOverride(heroId: string): Promise<void> {
+  const nextLocal = { ...readLocalStorageArtMap() };
+  delete nextLocal[heroId];
+  writeLocalStorageArtMap(nextLocal);
+
   try {
     const db = await openArtDb();
     await new Promise<void>((resolve) => {

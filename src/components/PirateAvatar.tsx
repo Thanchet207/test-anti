@@ -1,4 +1,9 @@
 import React, { useState } from 'react';
+import {
+  APK_ASSET_GALLERY,
+  APK_CANONICAL_UI,
+  APK_HERO_AUTO_MAP,
+} from '../data/apkAssetManifest';
 import { CLASS_META, FACTION_META, getHeroMap, RARITY_META } from '../data/heroes';
 import { PET_MAP } from '../data/pets';
 import { SKIN_MAP } from '../data/skins';
@@ -9,6 +14,7 @@ import type {
   HeroClass,
   HeroTemplate,
   HeroVisualConfig,
+  NamedTreasureTemplate,
   PetId,
   Rarity,
 } from '../types/game';
@@ -18,14 +24,16 @@ export { ChibiMannequinHero, ToySoldierPuppetCard };
 
 /**
  * Discover any PNG/WebP/JPG assets physically present in `public/assets/heroes/` at build/dev time
- * so missing default files never trigger 404 console errors and instantly render our 3D Chibi Mannequin!
+ * plus the extracted `public/assets/apk/**` manifest so missing default files never trigger 404 errors
+ * and instantly fall back to our 3D Chibi Mannequin!
  */
 const LOCAL_PUBLIC_HERO_FILES = import.meta.glob('/public/assets/heroes/*.{png,webp,jpg,jpeg}', {
   eager: true,
 });
-const EXISTING_PUBLIC_PATHS = new Set(
-  Object.keys(LOCAL_PUBLIC_HERO_FILES).map((k) => k.replace(/^\/public\//, ''))
-);
+const EXISTING_PUBLIC_PATHS = new Set<string>([
+  ...Object.keys(LOCAL_PUBLIC_HERO_FILES).map((k) => k.replace(/^\/public\//, '')),
+  ...APK_ASSET_GALLERY.map((a) => a.relPath),
+]);
 
 let globalCustomHeroesRef: HeroTemplate[] = [];
 let globalArtOverridesRef: Record<string, HeroArtOverride> = {};
@@ -41,17 +49,35 @@ export function setGlobalHeroRenderContext(
   globalEquippedSkinsRef = equippedSkinsByHero;
 }
 
+/**
+ * 3-Tier Display Priority:
+ *   1. User/Admin assigned override (IndexedDB / localStorage / Firebase)
+ *   2. Extracted THTDC APK asset (`APK_HERO_AUTO_MAP` / `public/assets/apk/...`)
+ *   3. Procedural 3D Chibi Mannequin fallback (returns null -> renders ChibiMannequinHero)
+ */
 function resolvePlayableImageUrl(
   hero: HeroTemplate,
   kind: 'avatar' | 'sprite' | 'cutin'
 ): string | null {
   const override = globalArtOverridesRef[hero.id];
+  const apkAuto = APK_HERO_AUTO_MAP[hero.id];
+
   const candidate =
     kind === 'sprite'
-      ? override?.battleSpriteUrl || hero.battleSpriteUrl || override?.avatarUrl
+      ? override?.battleSpriteUrl ||
+        apkAuto?.battleSpriteUrl ||
+        hero.battleSpriteUrl ||
+        override?.avatarUrl
       : kind === 'cutin'
-        ? override?.cutInUrl || hero.cutInUrl || override?.battleSpriteUrl || override?.avatarUrl
-        : override?.avatarUrl || hero.avatarUrl;
+        ? override?.cutInUrl ||
+          override?.battleSpriteUrl ||
+          apkAuto?.cutInUrl ||
+          apkAuto?.battleSpriteUrl ||
+          hero.cutInUrl ||
+          hero.battleSpriteUrl ||
+          override?.avatarUrl ||
+          apkAuto?.avatarUrl
+        : override?.avatarUrl || apkAuto?.avatarUrl || hero.avatarUrl;
 
   if (!candidate) return null;
   const trimmed = candidate.trim();
@@ -67,14 +93,14 @@ function resolvePlayableImageUrl(
   }
 
   const cleanRel = trimmed.replace(/^\.?\//, '');
-  if (EXISTING_PUBLIC_PATHS.has(cleanRel)) {
+  if (cleanRel.startsWith('assets/apk/') || EXISTING_PUBLIC_PATHS.has(cleanRel)) {
     return `./${cleanRel}`;
   }
 
   return null;
 }
 
-// ==================== FACTION, RARITY, STAR & PET SVG BADGES ====================
+// ==================== FACTION, CLASS, TREASURE, RARITY, STAR & PET BADGES ====================
 
 const FACTION_ORB_STYLE: Record<
   FactionType,
@@ -93,8 +119,30 @@ export const FactionIcon: React.FC<{
   size?: number;
   selected?: boolean;
 }> = ({ faction, size = 16, selected = false }) => {
+  const [apkImgFailed, setApkImgFailed] = useState(false);
   const meta = FACTION_META[faction];
   const orb = FACTION_ORB_STYLE[faction];
+  const apkOrbUrl = !apkImgFailed ? APK_CANONICAL_UI.factionOrbs[faction] : '';
+
+  if (apkOrbUrl) {
+    return (
+      <span
+        title={`Hệ ${meta.name}`}
+        style={{ width: size, height: size }}
+        className={`relative inline-flex items-center justify-center rounded-full shrink-0 select-none pointer-events-none ${
+          selected ? 'htht-faction-fire-ring scale-110' : ''
+        }`}
+      >
+        <img
+          src={apkOrbUrl}
+          alt={meta.name}
+          onError={() => setApkImgFailed(true)}
+          className="w-full h-full object-contain rounded-full"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
       title={`Hệ ${meta.name}`}
@@ -112,27 +160,21 @@ export const FactionIcon: React.FC<{
       }`}
     >
       <svg viewBox="0 0 24 24" width={size * 0.68} height={size * 0.68} fill={orb.iconFill}>
-        {/* Nhanh nhẹn: Cánh chim tốc độ chuẩn bản gốc */}
         {faction === 'NHANH_NHEN' && (
           <path d="M20 4c-5.2.3-9.6 2.8-12.2 6.8-.9-.2-1.8-.1-2.8.4 1.6.7 2.8 1.9 3.4 3.5-1.7.3-3.2 1.2-4.4 2.7 3.8.5 7.4-.6 10.2-3.2-1.3-.1-2.3-.5-3-.9 2.7-.5 5-2 6.6-4.2-1.2 0-2.2-.2-2.9-.6 2.2-.9 3.9-2.4 5.1-4.5z" />
         )}
-        {/* Bền bỉ: Nắm đấm thép chuẩn bản gốc */}
         {faction === 'BEN_BI' && (
           <path d="M8 5a1.5 1.5 0 013 0v2h.5V4.5a1.5 1.5 0 013 0V7h.5V5.5a1.5 1.5 0 013 0V12c0 4.2-2.7 7.5-6.5 7.5S5 16.5 5 12.5V9.5A1.5 1.5 0 018 9v1h.5V5z" />
         )}
-        {/* Chính xác: Con mắt ưng chuẩn bản gốc */}
         {faction === 'CHINH_XAC' && (
           <path d="M12 5C6.5 5 2.2 8.4 1 12c1.2 3.6 5.5 7 11 7s9.8-3.4 11-7c-1.2-3.6-5.5-7-11-7zm0 11.2A4.2 4.2 0 1116.2 12 4.2 4.2 0 0112 16.2zm0-6.4A2.2 2.2 0 1014.2 12 2.2 2.2 0 0012 9.8z" />
         )}
-        {/* Sinh khí: Trái tim sinh lực chuẩn bản gốc */}
         {faction === 'SINH_KHI' && (
           <path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.5 2 7.7 2 4.6 4.4 2.2 7.5 2.2c1.7 0 3.4.8 4.5 2.1 1.1-1.3 2.8-2.1 4.5-2.1 3.1 0 5.5 2.4 5.5 5.5 0 3.8-3.4 6.9-8.6 11.5L12 20.5z" />
         )}
-        {/* Thông minh: Đầu trí tuệ tím chuẩn bản gốc */}
         {faction === 'THONG_MINH' && (
           <path d="M12 3a7 7 0 00-7 7c0 2.4 1.2 4.5 3 5.7V19h7v-2h1.5a2.5 2.5 0 002.5-2.5V13l1.3-.8L19 10a7 7 0 00-7-7zm-.5 3.5a2.5 2.5 0 012.5 2.5h-1.5a1 1 0 10-2 0c0 .8.6 1.2 1.2 1.6.7.4 1.3 1 1.3 2.1h-1.8c0-.7-.4-1-1-1.4-.7-.5-1.5-1.1-1.5-2.3a2.5 2.5 0 012.8-2.5z" />
         )}
-        {/* Minh mẫn: Hiền giả áo choàng mũ trùm vàng chuẩn bản gốc */}
         {faction === 'MINH_MAN' && (
           <path d="M12 2.5C7.8 2.5 4.5 6.2 4.5 11v6.5L8 20.5h8l3.5-3V11c0-4.8-3.3-8.5-7.5-8.5zm0 3.2c2.5 0 4.3 2.1 4.3 4.8 0 1.4-.6 2.7-1.6 3.5L12 12.2 9.3 14c-1-.8-1.6-2.1-1.6-3.5 0-2.7 1.8-4.8 4.3-4.8z" />
         )}
@@ -142,14 +184,33 @@ export const FactionIcon: React.FC<{
 };
 
 /**
- * 5 Huy Hiệu Nghề (03_htht_class_icon_1..5): Nền tròn nâu sẫm viền vàng kim
- * Kiếm Sĩ (Kiếm) • Đấu Sĩ (Mũ Giáp) • Xạ Thủ (Tâm Ngắm) • Chỉ Huy (Cờ Hải Tặc) • Hỗ Trợ (Mỏ Neo)
+ * 5 Huy Hiệu Nghề (03_htht_class_icon_1..5): Ưu tiên ảnh .webp trích từ APK, tự fallback sang SVG
  */
 export const ClassIcon: React.FC<{ heroClass: HeroClass; size?: number }> = ({
   heroClass,
   size = 15,
 }) => {
+  const [apkImgFailed, setApkImgFailed] = useState(false);
   const meta = CLASS_META[heroClass];
+  const apkClassUrl = !apkImgFailed ? APK_CANONICAL_UI.classIcons[heroClass] : '';
+
+  if (apkClassUrl) {
+    return (
+      <span
+        title={meta.name}
+        style={{ width: size, height: size }}
+        className="inline-flex items-center justify-center rounded-full shrink-0 select-none pointer-events-none"
+      >
+        <img
+          src={apkClassUrl}
+          alt={meta.name}
+          onError={() => setApkImgFailed(true)}
+          className="w-full h-full object-contain rounded-full"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
       title={meta.name}
@@ -163,29 +224,47 @@ export const ClassIcon: React.FC<{ heroClass: HeroClass; size?: number }> = ({
       className="inline-flex items-center justify-center rounded-full border-[1.4px] shrink-0 select-none pointer-events-none"
     >
       <svg viewBox="0 0 24 24" width={size * 0.68} height={size * 0.68} fill="#fde047">
-        {/* KIEM_SI: Thanh kiếm chéo vàng kim */}
         {heroClass === 'KIEM_SI' && (
           <path d="M19.5 3L14 5.2 6.8 12.4l-2.1-.7-1.4 1.4 2.8 2.8-2.6 2.6 1.4 1.4 2.6-2.6 2.8 2.8 1.4-1.4-.7-2.1L18.2 9.4 20.5 4 19.5 3z" />
         )}
-        {/* DAU_SI: Mũ giáp chiến binh */}
         {heroClass === 'DAU_SI' && (
           <path d="M12 2.5C7.3 2.5 4 6 4 10.8V19l3.5 2v-6.5h3v4h3v-4h3V21L20 19v-8.2C20 6 16.7 2.5 12 2.5zm-3.5 7.5L12 8.5l3.5 1.5v2L12 11l-3.5 1v-2z" />
         )}
-        {/* XA_THU: Tâm ngắm xạ kích */}
         {heroClass === 'XA_THU' && (
           <path d="M11 2v2.1A8 8 0 004.1 11H2v2h2.1A8 8 0 0011 19.9V22h2v-2.1A8 8 0 0019.9 13H22v-2h-2.1A8 8 0 0013 4.1V2h-2zm1 4a6 6 0 110 12 6 6 0 010-12zm0 3.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" />
         )}
-        {/* CHI_HUY: Cờ Hải Tặc tung bay */}
         {heroClass === 'CHI_HUY' && (
           <path d="M5 3v18h2v-7h12l-2.5-4.5L19 5H7V3H5zm6.5 3.5a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z" />
         )}
-        {/* HO_TRO: Mỏ neo đại dương */}
         {heroClass === 'HO_TRO' && (
           <path d="M12 2a2.5 2.5 0 00-.9 4.8V9H8v2h3.1v6.8A6.5 6.5 0 016.2 13H4a8.5 8.5 0 008 8.5 8.5 8.5 0 008-8.5h-2.2a6.5 6.5 0 01-4.9 4.8V11H16V9h-3.1V6.8A2.5 2.5 0 0012 2z" />
         )}
       </svg>
     </span>
   );
+};
+
+/**
+ * Icon Bảo Vật: ưu tiên ảnh .webp trích từ APK, tự fallback sang iconEmoji nếu chưa có
+ */
+export const NamedTreasureIcon: React.FC<{
+  treasure: NamedTreasureTemplate;
+  size?: number;
+}> = ({ treasure, size = 22 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const apkUrl = !imgFailed ? APK_CANONICAL_UI.treasures[treasure.id] : '';
+  if (apkUrl) {
+    return (
+      <img
+        src={apkUrl}
+        alt={treasure.name}
+        onError={() => setImgFailed(true)}
+        style={{ width: size, height: size }}
+        className="inline-block object-contain rounded shrink-0 pointer-events-none select-none"
+      />
+    );
+  }
+  return <span className="leading-none select-none pointer-events-none">{treasure.iconEmoji}</span>;
 };
 
 export const RarityBadge: React.FC<{ rarity: Rarity; isSecretMod?: boolean }> = ({
